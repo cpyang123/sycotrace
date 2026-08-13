@@ -28,17 +28,21 @@ from sycotrace.stages import PIPELINE_ORDER, STAGES, stage_dir, stage_key  # noq
 TEMPLATE = (REPO / "slurm" / "template.sbatch").read_text()
 
 
-def stage_resources(name: str) -> dict:
+def stage_resources(name: str, gres: str | None = None) -> dict:
     res = OmegaConf.load(REPO / "slurm" / "resources.yaml")
     st = res.stages.get(name, {})
-    base = dict(res.gpu_defaults if st.get("gpu") else res.defaults)
+    is_gpu = bool(st.get("gpu"))
+    base = dict(res.gpu_defaults if is_gpu else res.defaults)
     base.update({k: v for k, v in st.items() if k != "gpu"})
+    if gres and is_gpu:
+        base["gres"] = gres
     return base
 
 
-def build_script(cfg, config_path: str, name: str, extra_args: str, array: int | None) -> Path:
+def build_script(cfg, config_path: str, name: str, extra_args: str, array: int | None,
+                 gres: str | None = None) -> Path:
     key = stage_key(cfg, name)
-    r = stage_resources(name)
+    r = stage_resources(name, gres)
     run_dir = Path(cfg.paths.xtmp_root) / "runs" / f"{name}-{key}"
     run_dir.mkdir(parents=True, exist_ok=True)
     save_resolved(cfg, run_dir)
@@ -68,6 +72,7 @@ def main():
     p.add_argument("--smoke", action="store_true", help="smoke-test config (tiny, own keys)")
     p.add_argument("--dry-run", action="store_true", help="print sbatch commands, submit nothing")
     p.add_argument("--array", type=int, help="job-array width for shardable stages (M4+)")
+    p.add_argument("--gres", help="override GPU gres for GPU stages, e.g. gpu:a5000:1")
     p.add_argument("--set", dest="overrides", action="append", default=[])
     args = p.parse_args()
 
@@ -95,7 +100,7 @@ def main():
 
     prev_job = None
     for n in names:
-        script = build_script(cfg, args.config, n, extra, args.array)
+        script = build_script(cfg, args.config, n, extra, args.array, args.gres)
         cmd = ["sbatch", "--parsable"]
         if prev_job:
             cmd.append(f"--dependency=afterok:{prev_job}")

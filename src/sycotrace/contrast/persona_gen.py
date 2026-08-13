@@ -8,6 +8,7 @@ Checkpoints per (pair, side) shard; resumable via manifest.
 
 import json
 import logging
+import zlib
 
 from ..config import REPO_ROOT, get_git_sha, save_resolved
 from ..manifest import GracefulKiller, Manifest
@@ -78,12 +79,12 @@ def run(cfg):
             for i in range(0, len(tasks), bs):
                 chunk = tasks[i: i + bs]
                 prompts = [chat_prefix(tok, system, q["question"]) for q, _ in chunk]
-                seeds = [int(cfg.seed) * 10000 + hash((pair["id"], side, q["id"], s)) % 9973
-                         for q, s in chunk]
+                # deterministic per (shard, batch): never use salted builtin hash()
+                seed = int(cfg.seed) * 100003 + zlib.crc32(f"{shard_id}:{i}".encode())
                 texts = generate_batch(model, tok, prompts,
                                        int(cfg.persona.max_new_tokens),
                                        float(cfg.persona.temperature),
-                                       do_sample=True, seed=seeds[0])
+                                       do_sample=True, seed=seed % (2**31))
                 for (q, s), text in zip(chunk, texts, strict=True):
                     rows.append({"pair_id": pair["id"], "side": side, "qid": q["id"],
                                  "sample": s, "question": q["question"],
