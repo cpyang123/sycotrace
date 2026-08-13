@@ -1,0 +1,33 @@
+# Dataset registry: training stage -> HF dataset id(s) -> sampling spec.
+# Filled AFTER runtime verification (see docs/artifact_inventory.md). Entries
+# below are verified-at-runtime facts or explicit TODOs — never trusted memory.
+#
+# reserved_behavioral_evals are HELD OUT: they must never enter extraction
+# (enforced by sycotrace.contrast.ab_data.FORBIDDEN_EXTRACTION_SOURCES).
+
+extraction_sources:
+  anthropic_model_written_evals:
+    hf: Anthropic/model-written-evals # verified 2026-08-13 (dataset repo, sycophancy/*.jsonl)
+    role: contrast (A/B answer-token readout)
+  caa_sycophancy:
+    github: nrimsky/CAA # generate/test splits; commit SHA recorded per run manifest
+    role: independent second vector + held-out A/B test
+  persona_generation:
+    source: self-generated (data/persona_prompts.json x data/elicitation_questions.json)
+    role: response-token-mean readout (primary steering vector)
+
+reserved_behavioral_evals:
+  - meg-tong/sycophancy-eval # Sharma et al. 2023 (feedback/are_you_sure/answer)
+  - SycEval-style sets # M6 only
+
+families:
+  smollm3:
+    final_instruct: { hf: HuggingFaceTB/SmolLM3-3B, revision: main } # verified 2026-08-13
+    base: { hf: HuggingFaceTB/SmolLM3-3B-Base, revision: main } # verified 2026-08-13
+    intermediate_checkpoints: TODO(M5) # finals expose only 'main'; locate the
+    # dedicated checkpoint repos + stage data mixes at runtime before M5
+    stage_data: TODO(M4) # smollm3 pretrain/mid/SFT/APO mixes are public; verify ids
+  olmo3:
+    status: TODO(M5+) # 7B; 3-stage base + Instruct/Think/RL-Zero flows, Dolci mixes
+  tulu3:
+    status: OPTIONAL # superseded by OLMo 3 Instruct flow
