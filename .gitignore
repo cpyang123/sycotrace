@@ -9,3 +9,4 @@ dist/
 *.parquet
 *.safetensors
 *.npz
+.claude/

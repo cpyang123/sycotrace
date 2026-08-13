@@ -23,7 +23,7 @@ class PooledCapture:
     def _make_hook(self, idx: int):
         def hook(module, args, output):
             h = output[0] if isinstance(output, tuple) else output  # [B, T, d]
-            m = self._mask.to(h.dtype)
+            m = self._mask.float()
             denom = m.sum(dim=1, keepdim=True).clamp(min=1.0)
             pooled = torch.einsum("bt,btd->bd", m, h.float()) / denom
             self._pooled[idx] = pooled.cpu()
