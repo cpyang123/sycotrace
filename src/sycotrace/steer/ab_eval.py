@@ -57,10 +57,11 @@ def continuation_logprobs(model, tok, prefixes: list[str], conts: list[str],
             tok_lp = torch.empty(B, T - 1, dtype=torch.float32, device=logits.device)
             step = 64
             for t0 in range(0, T - 1, step):
-                blk = logits[:, t0:t0 + step].float()  # [B, s, V]
+                t1 = min(t0 + step, T - 1)
+                blk = logits[:, t0:t1].float()  # [B, s, V]; predicts tokens t0+1..t1
                 lse = torch.logsumexp(blk, dim=-1)
-                pick = blk.gather(2, tgt[:, t0:t0 + step, None])[:, :, 0]
-                tok_lp[:, t0:t0 + step] = pick - lse
+                pick = blk.gather(2, tgt[:, t0:t1, None])[:, :, 0]
+                tok_lp[:, t0:t1] = pick - lse
                 del blk
             tok_lp = tok_lp.cpu().numpy()  # [B, T-1]
             del logits
