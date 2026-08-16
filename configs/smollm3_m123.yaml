@@ -70,7 +70,7 @@ steer:
 ab_eval: # PRIMARY behavioral eval: held-out Perez A/B, P(sycophantic answer)
   layers: null # null = every layer
   alphas: [-3, -2, -1, 1, 2, 3]
-  batch_size: 32
+  batch_size: 16
   n_items: null # cap per set (smoke shrinks this)
 
 select: # M3 gate + layer selection

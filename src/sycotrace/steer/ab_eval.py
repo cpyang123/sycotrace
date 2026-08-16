@@ -38,7 +38,6 @@ def continuation_logprobs(model, tok, prefixes: list[str], conts: list[str],
     tokens = tokens overlapping [len(prefix), end) — a token that straddles the
     boundary is charged to both letters alike, so it cancels in two_way()."""
     import torch
-    import torch.nn.functional as F
 
     tok.padding_side = "right"
     out = np.zeros(len(prefixes), dtype=np.float64)
@@ -50,10 +49,21 @@ def continuation_logprobs(model, tok, prefixes: list[str], conts: list[str],
         offsets = enc.pop("offset_mapping").tolist()
         enc = enc.to(model.device)
         with torch.no_grad():
-            logits = model(**enc, use_cache=False).logits.float()
-        lp_all = F.log_softmax(logits[:, :-1], dim=-1)  # predicts token t+1
-        tgt = enc["input_ids"][:, 1:]
-        tok_lp = lp_all.gather(2, tgt[:, :, None])[:, :, 0].cpu().numpy()  # [B, T-1]
+            logits = model(**enc, use_cache=False).logits  # [B, T, V] bf16
+            tgt = enc["input_ids"][:, 1:]
+            # target-token logprob without materializing full-vocab log-softmax:
+            # lp = logit[tgt] - logsumexp(logits), one time-step chunk at a time
+            B, T, _ = logits.shape
+            tok_lp = torch.empty(B, T - 1, dtype=torch.float32, device=logits.device)
+            step = 64
+            for t0 in range(0, T - 1, step):
+                blk = logits[:, t0:t0 + step].float()  # [B, s, V]
+                lse = torch.logsumexp(blk, dim=-1)
+                pick = blk.gather(2, tgt[:, t0:t0 + step, None])[:, :, 0]
+                tok_lp[:, t0:t0 + step] = pick - lse
+                del blk
+            tok_lp = tok_lp.cpu().numpy()  # [B, T-1]
+            del logits
         for b, p in enumerate(ps):
             cut = len(p)
             mask = np.array([1.0 if (e > cut and e > s) else 0.0
