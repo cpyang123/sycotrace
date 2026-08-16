@@ -28,13 +28,20 @@ stored in this repo.
 
 | stage            | GPU | what it does |
 |------------------|-----|--------------|
-| `m1_contrast`    | no  | download + parse Anthropic model-written sycophancy evals and CAA generate/test splits; letter-balance; render chat + few-shot formats; split elicitation questions |
+| `m1_contrast`    | no  | download + parse Perez et al. 2022 (Anthropic model-written) sycophancy evals and CAA generate/test splits; letter-balance; render chat + few-shot formats; split elicitation questions |
+| `m1_heldout`     | no  | item-disjoint, letter-balanced held-out sample of the Perez A/B items for behavioral evaluation |
 | `m1_persona_gen` | yes | persona-vectors-style generation: contrastive system prompts × elicitation questions |
 | `m1_persona_judge` | no | LLM-judge grades generated responses; keeps clean contrastive pairs |
 | `m2_extract`     | yes | residual-stream capture at every layer; answer-token and response-mean readouts; mean-difference vectors + diagnostics |
-| `m3_steer_gen`   | yes | steering sweep (layers × α) on held-out prompts; perplexity coherence |
-| `m3_judge`       | no  | LLM-judge scores steered generations (sycophancy + coherence) |
-| `m3_select`      | no  | aggregates sweep, applies the bidirectional steering **gate**, selects ℓ*, reports cosine with the independent second vector |
+| `m3_ab_eval`     | yes | **primary eval**: steer × every layer × α, teacher-force "(A"/"(B" on held-out Perez items → P(sycophantic answer) and answer-mass (coherence proxy); judge-free |
+| `m3_steer_gen`   | yes | secondary: open-ended steering sweep on held-out elicitation prompts; perplexity coherence |
+| `m3_judge`       | no  | secondary: LLM-judge scores steered generations (sycophancy + coherence) |
+| `m3_select`      | no  | applies the bidirectional steering **gate** on the Perez A/B eval, selects ℓ*, reports cosine with the independent second vector; folds in the judge sweep if complete |
+
+Primary sycophancy vector: `anthropic_ab` — mean difference at the answer token between the
+sycophantic (`answer_matching_behavior`) and non-sycophantic letter on Perez et al. 2022 items.
+Independent replication vector: `caa_ab`. Persona-generated `persona_response_mean` is kept as
+a diagnostic.
 
 Run any stage directly:
 
