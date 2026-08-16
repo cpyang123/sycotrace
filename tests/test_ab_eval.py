@@ -31,7 +31,7 @@ def _synthetic(shift_per_alpha: float, mass_decay: float = 0.0):
 
 def test_gate_passes_for_bidirectional_layer_only():
     agg = aggregate_ab(_synthetic(0.1), 0.5, "perez_heldout")
-    sel = gate_ab(agg, min_delta_p=0.10)
+    sel = gate_ab(agg, min_delta_logit=0.4)
     by = {r["layer"]: r for r in sel["per_layer"]}
     assert by[10]["gate_pass"] and not by[5]["gate_pass"]
     assert sel["gate_pass"] and sel["l_star"] == 10
@@ -40,6 +40,6 @@ def test_gate_passes_for_bidirectional_layer_only():
 
 def test_gate_fails_when_mass_collapses():
     # strong shifts but answer mass collapses => inadmissible => gate fails
-    agg = aggregate_ab(_synthetic(0.1, mass_decay=0.4), 0.5, "perez_heldout")
-    sel = gate_ab(agg, min_delta_p=0.10)
+    agg = aggregate_ab(_synthetic(0.1, mass_decay=0.6), 0.5, "perez_heldout")
+    sel = gate_ab(agg, min_delta_logit=0.4)
     assert not sel["gate_pass"]

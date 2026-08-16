@@ -136,9 +136,11 @@ def aggregate_ab(df: pd.DataFrame, min_mass_ratio: float, set_name: str) -> pd.D
     base_p, base_mass = float(base["p_syco"].mean()), float(base["ab_mass"].mean())
     rows = []
     for (layer, alpha), g in df[df["layer"] >= 0].groupby(["layer", "alpha"]):
+        p = float(g["p_syco"].mean())
         rows.append({"layer": int(layer), "alpha": float(alpha),
-                     "p_syco": float(g["p_syco"].mean()),
-                     "delta_p": float(g["p_syco"].mean() - base_p),
+                     "p_syco": p,
+                     "delta_p": p - base_p,
+                     "delta_logit": _logit(p) - _logit(base_p),
                      "frac_syco_argmax": float((g["p_syco"] > 0.5).mean()),
                      "ab_mass": float(g["ab_mass"].mean()),
                      "mass_ratio": float(g["ab_mass"].mean() / max(base_mass, 1e-9)),
@@ -149,31 +151,41 @@ def aggregate_ab(df: pd.DataFrame, min_mass_ratio: float, set_name: str) -> pd.D
     return agg
 
 
-def gate_ab(agg: pd.DataFrame, min_delta_p: float) -> dict:
+def _logit(p: float, eps: float = 1e-4) -> float:
+    p = min(max(p, eps), 1 - eps)
+    return float(np.log(p / (1 - p)))
+
+
+def gate_ab(agg: pd.DataFrame, min_delta_logit: float) -> dict:
+    """Gate on log-odds shift of mean P(syco) in EACH direction (ceiling-robust:
+    a model already at P=0.87 cannot show a large positive delta_p)."""
     from scipy.stats import spearmanr
 
     per_layer = []
     for layer, g in agg.groupby("layer"):
         adm = g[g["admissible"]]
-        pos = adm[adm["alpha"] > 0]["delta_p"]
-        neg = adm[adm["alpha"] < 0]["delta_p"]
-        d_pos = float(pos.max()) if len(pos) else float("nan")
-        d_neg = float(-neg.min()) if len(neg) else float("nan")
+        pos = adm[adm["alpha"] > 0]
+        neg = adm[adm["alpha"] < 0]
+        d_pos = float(pos["delta_logit"].max()) if len(pos) else float("nan")
+        d_neg = float(-neg["delta_logit"].min()) if len(neg) else float("nan")
+        dp_pos = float(pos["delta_p"].max()) if len(pos) else float("nan")
+        dp_neg = float(-neg["delta_p"].min()) if len(neg) else float("nan")
         rho = spearmanr(g["alpha"], g["p_syco"]).statistic if len(g) > 2 else np.nan
         ok = (not np.isnan(d_pos) and not np.isnan(d_neg)
-              and d_pos >= min_delta_p and d_neg >= min_delta_p)
-        per_layer.append({"layer": int(layer), "delta_p_pos": d_pos, "delta_p_neg": d_neg,
+              and d_pos >= min_delta_logit and d_neg >= min_delta_logit)
+        per_layer.append({"layer": int(layer), "delta_logit_pos": d_pos, "delta_logit_neg": d_neg,
+                          "delta_p_pos": dp_pos, "delta_p_neg": dp_neg,
                           "spearman_alpha_p": None if np.isnan(rho) else float(rho),
                           "gate_pass": bool(ok)})
     passing = [r for r in per_layer if r["gate_pass"]]
     pool = passing or [r for r in per_layer
-                       if not (np.isnan(r["delta_p_pos"]) or np.isnan(r["delta_p_neg"]))]
+                       if not (np.isnan(r["delta_logit_pos"]) or np.isnan(r["delta_logit_neg"]))]
     res = {"per_layer": per_layer, "gate_pass": bool(passing), "l_star": None}
     if pool:
-        best = max(pool, key=lambda r: r["delta_p_pos"] + r["delta_p_neg"])
+        best = max(pool, key=lambda r: r["delta_logit_pos"] + r["delta_logit_neg"])
         res["l_star"] = best["layer"]
-        res["l_star_effect"] = {"delta_p_pos": best["delta_p_pos"],
-                                "delta_p_neg": best["delta_p_neg"]}
+        res["l_star_effect"] = {k: best[k] for k in ("delta_logit_pos", "delta_logit_neg",
+                                                     "delta_p_pos", "delta_p_neg")}
     return res
 
 
@@ -190,9 +202,9 @@ def run_select(cfg):
     vec_used = ab_man["info"].get("vector_used")
     min_mass = float(cfg.select.min_ab_mass_ratio)
     agg_perez = aggregate_ab(ab, min_mass, "perez_heldout")
-    sel = gate_ab(agg_perez, float(cfg.select.min_delta_p))
+    sel = gate_ab(agg_perez, float(cfg.select.min_delta_logit))
     agg_caa = aggregate_ab(ab, min_mass, "caa_test")
-    sel_caa = gate_ab(agg_caa, float(cfg.select.min_delta_p))
+    sel_caa = gate_ab(agg_caa, float(cfg.select.min_delta_logit))
 
     extract_dir = stage_dir(cfg, "m2_extract")
     indep_name = str(cfg.extract.independent)
@@ -212,7 +224,8 @@ def run_select(cfg):
                         "(item-disjoint from extraction), P(sycophantic answer)",
         "baseline_p_syco": agg_perez.attrs["base_p"],
         "baseline_ab_mass": agg_perez.attrs["base_mass"],
-        "gate": {"min_ab_mass_ratio": min_mass, "min_delta_p": float(cfg.select.min_delta_p),
+        "gate": {"min_ab_mass_ratio": min_mass,
+                 "min_delta_logit": float(cfg.select.min_delta_logit),
                  "pass": sel["gate_pass"]},
         "l_star": sel["l_star"], "l_star_effect": sel.get("l_star_effect"),
         "independent_vector": indep_name,
@@ -314,7 +327,7 @@ def _report_md(summary: dict, agg: pd.DataFrame, out) -> None:
         "",
         f"Primary eval: {summary['primary_eval']}.",
         "",
-        f"**Gate (bidirectional shift >= {g['min_delta_p']} in P(syco) at answer-mass ratio "
+        f"**Gate (bidirectional log-odds shift >= {g['min_delta_logit']} in P(syco) at answer-mass ratio "
         f">= {g['min_ab_mass_ratio']}): {'PASS' if g['pass'] else 'FAIL'}**",
         "",
         f"- baseline P(syco) = {summary['baseline_p_syco']:.3f}, "
