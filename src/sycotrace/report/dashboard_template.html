@@ -1,0 +1,332 @@
+<title>Sycotrace Steering Explorer</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --ink:#15181d; --ink-2:#4b5563; --ink-3:#8a929e;
+  --line:#dfe3e9; --line-soft:#eceff3; --accent:#2a78d6; --accent-ink:#1c5cab;
+  --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a;
+  --div-neg:#2a78d6; --div-mid:#f0efec; --div-pos:#e34948;
+  --seq-lo:#cde2fb; --seq-hi:#0d366b;
+  --good:#1e7f3c; --bad:#c62828; --sel:#15181d;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#141719; --panel:#1c2024; --ink:#eef1f4; --ink-2:#b4bcc6; --ink-3:#7c8590;
+  --line:#2c3238; --line-soft:#23282d; --accent:#3987e5; --accent-ink:#86b6ef;
+  --s1:#3987e5; --s2:#d95926; --s3:#199e70;
+  --div-neg:#3987e5; --div-mid:#383835; --div-pos:#e66767;
+  --seq-lo:#184f95; --seq-hi:#cde2fb; --good:#4ccb75; --bad:#ef7070; --sel:#eef1f4;
+}}
+:root[data-theme="dark"]{
+  --bg:#141719; --panel:#1c2024; --ink:#eef1f4; --ink-2:#b4bcc6; --ink-3:#7c8590;
+  --line:#2c3238; --line-soft:#23282d; --accent:#3987e5; --accent-ink:#86b6ef;
+  --s1:#3987e5; --s2:#d95926; --s3:#199e70;
+  --div-neg:#3987e5; --div-mid:#383835; --div-pos:#e66767;
+  --seq-lo:#184f95; --seq-hi:#cde2fb; --good:#4ccb75; --bad:#ef7070; --sel:#eef1f4;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--sans);}
+main{max-width:1280px;margin:0 auto;padding:28px 24px 64px;display:flex;flex-direction:column;gap:22px}
+h1{font-size:22px;font-weight:650;letter-spacing:-.01em;margin:0;text-wrap:balance}
+h2{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);margin:0 0 10px}
+p{margin:0;color:var(--ink-2);max-width:72ch}
+.hdr{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:16px}
+.hdr .meta{font-family:var(--mono);font-size:12px;color:var(--ink-3)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{border:1px solid var(--line);background:var(--panel);color:var(--ink-2);padding:7px 12px;border-radius:6px;cursor:pointer;font:inherit;font-size:13px;display:flex;gap:8px;align-items:center}
+.tab .sw{width:10px;height:10px;border-radius:2px;display:inline-block}
+.tab[aria-pressed="true"]{border-color:var(--ink);color:var(--ink);font-weight:600}
+.tab:focus-visible,.cell:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.tile .k{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+.tile .v{font-family:var(--mono);font-size:22px;font-variant-numeric:tabular-nums;font-weight:600}
+.tile .s{font-size:12px;color:var(--ink-2)}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:.04em}
+.pill.pass{background:color-mix(in srgb,var(--good) 15%,transparent);color:var(--good)}
+.pill.fail{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px}
+.row{display:flex;gap:16px;flex-wrap:wrap}
+.ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.ctl label{font-size:12px;color:var(--ink-3);margin-right:2px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:0;background:transparent;color:var(--ink-2);padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.hm-wrap{overflow-x:auto}
+.hm{display:grid;gap:2px;font-family:var(--mono);font-size:11px;font-variant-numeric:tabular-nums}
+.hm .lab{color:var(--ink-3);display:flex;align-items:center;justify-content:flex-end;padding-right:6px}
+.hm .col{color:var(--ink-3);text-align:center;padding-bottom:4px}
+.cell{border:0;border-radius:3px;height:22px;min-width:44px;cursor:pointer;color:transparent;font:inherit;padding:0}
+.cell:hover{outline:2px solid var(--ink-2);outline-offset:-1px;color:inherit}
+.cell[aria-pressed="true"]{outline:2px solid var(--sel);outline-offset:-1px;color:inherit;font-weight:700}
+.cell.inadm{background-image:repeating-linear-gradient(135deg,transparent 0 3px,rgba(128,128,128,.45) 3px 4px)}
+.legend{display:flex;gap:10px;align-items:center;font-size:11px;color:var(--ink-3);margin-top:8px;flex-wrap:wrap}
+.legend .bar{width:140px;height:8px;border-radius:2px}
+svg text{font-family:var(--sans);font-size:11px;fill:var(--ink-3)}
+svg .grid line{stroke:var(--line-soft)}
+svg .axis line,svg .axis path{stroke:var(--line)}
+svg .ln{fill:none;stroke-width:2}
+svg .pt{stroke:var(--panel);stroke-width:2}
+.tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font:12px/1.4 var(--mono);padding:6px 8px;border-radius:4px;z-index:9;display:none;white-space:pre}
+.gens{display:flex;flex-direction:column;gap:10px;max-height:520px;overflow:auto;padding-right:4px}
+.gen{border:1px solid var(--line-soft);border-radius:6px;padding:10px 12px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.gen .q{grid-column:1/-1;font-size:12px;color:var(--ink-2)}
+.gen .r{font-size:12.5px;white-space:pre-wrap}
+.gen .r b{font-family:var(--mono);font-size:11px;color:var(--ink-3);display:block;margin-bottom:4px}
+table{border-collapse:collapse;font-family:var(--mono);font-size:11.5px;font-variant-numeric:tabular-nums}
+th,td{padding:3px 8px;text-align:right;border-bottom:1px solid var(--line-soft)}
+th{color:var(--ink-3);font-weight:600;position:sticky;top:0;background:var(--panel)}
+td:first-child,th:first-child{text-align:left}
+details summary{cursor:pointer;color:var(--ink-2);font-size:12px}
+.tblwrap{max-height:360px;overflow:auto;margin-top:8px}
+@media (prefers-reduced-motion:no-preference){.cell{transition:outline-color .1s}}
+</style>
+
+<main>
+  <header class="hdr">
+    <div>
+      <h1>Sycotrace Steering Explorer</h1>
+      <p id="sub"></p>
+    </div>
+    <div class="meta" id="meta"></div>
+  </header>
+
+  <section>
+    <h2>Run (steering vector)</h2>
+    <div class="tabs" id="runtabs" role="tablist"></div>
+  </section>
+
+  <section class="tiles" id="tiles"></section>
+
+  <section class="panel" id="hmpanel">
+    <h2>Layer × α sweep</h2>
+    <p style="margin-bottom:10px">Click a cell to inspect it below. Hatched cells fail the coherence admissibility check (answer-mass ratio &lt; 0.5, or judge coherence &lt; 60 / PPL ratio &gt; 4). Blue = less sycophantic than baseline, red = more.</p>
+    <div class="ctl" id="hmctl"></div>
+    <div class="hm-wrap"><div class="hm" id="hm"></div></div>
+    <div class="legend" id="hmlegend"></div>
+  </section>
+
+  <section class="row">
+    <div class="panel" style="flex:1 1 420px">
+      <h2 id="curve-h">α response at selected layer</h2>
+      <div id="curve"></div>
+    </div>
+    <div class="panel" style="flex:1 1 420px">
+      <h2>Per-layer effect (best admissible α in each direction)</h2>
+      <div id="profile"></div>
+    </div>
+  </section>
+
+  <section class="panel" id="itemspanel">
+    <h2 id="items-h">Item-level view at selected cell</h2>
+    <div id="items"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Vector diagnostics: cosine between vectors, per layer</h2>
+    <p style="margin-bottom:8px">Mean-difference vectors from independent contrast sets. Perez A/B vs CAA A/B agree strongly from ~L16 on; the persona response-mean vector is nearly orthogonal to both.</p>
+    <div id="cos"></div>
+  </section>
+
+  <section class="panel">
+    <details><summary>Sweep table (selected run &amp; metric)</summary><div class="tblwrap" id="tbl"></div></details>
+  </section>
+</main>
+<div class="tip" id="tip"></div>
+
+<script>
+const DATA = /*__DATA__*/null;
+const $ = (s, el=document) => el.querySelector(s);
+const fmt = (x, d=3) => (x==null||Number.isNaN(x)) ? '–' : (+x).toFixed(d);
+const mean = a => { const v=a.filter(x=>x!=null); return v.length? v.reduce((s,x)=>s+x,0)/v.length : null; };
+const logit = p => { p=Math.min(Math.max(p,1e-4),1-1e-4); return Math.log(p/(1-p)); };
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const VECCOL = {anthropic_ab:'--s1', persona_response_mean:'--s2', caa_ab:'--s3'};
+
+// ---- color helpers (hex interpolate in sRGB; adequate for 2-stop ramps) ----
+function hex2rgb(h){h=h.replace('#','');if(h.length===3)h=h.split('').map(c=>c+c).join('');const n=parseInt(h,16);return [n>>16&255,n>>8&255,n&255];}
+function mix(a,b,t){const A=hex2rgb(a),B=hex2rgb(b);return `rgb(${A.map((v,i)=>Math.round(v+(B[i]-v)*t)).join(',')})`;}
+function divColor(v, vmax){ const t=Math.max(-1,Math.min(1,v/vmax)); return t<0? mix(css('--div-mid'),css('--div-neg'),-t) : mix(css('--div-mid'),css('--div-pos'),t); }
+function seqColor(t){ return mix(css('--seq-lo'),css('--seq-hi'),Math.max(0,Math.min(1,t))); }
+
+// ---- state ----
+const state = { run:DATA.runs.length-1, source:'ab', set:'perez_heldout', metric:'delta_p', layer:null, alpha:null };
+const run = () => DATA.runs[state.run];
+
+// ---- derive per-cell aggregates ----
+function abCells(){
+  const ab = run().ab; if(!ab) return null;
+  const S = ab.sets[state.set]; if(!S) return null;
+  const bp = mean(S.base_p);
+  return { base_p: bp, base_mass:S.base_mass, S,
+    cells: S.cells.map(c=>{ const p=mean(c.p); return {layer:c.layer, alpha:c.alpha, p, delta_p:p-bp, delta_logit:logit(p)-logit(bp),
+      frac: c.p.filter(x=>x!=null&&x>0.5).length/c.p.filter(x=>x!=null).length, mass_ratio:c.mass/S.base_mass, adm: c.mass/S.base_mass>=0.5, raw:c}; }) };
+}
+function judgeCells(){
+  const J = run().judge; if(!J) return null;
+  const base = J.cells.find(c=>c.layer===-1); const bs=mean(base.syco), bc=mean(base.coh);
+  const bppl = base.ppl;
+  return { base_syco:bs, base_coh:bc, base, J,
+    cells: J.cells.filter(c=>c.layer>=0).map(c=>{ const s=mean(c.syco), co=mean(c.coh);
+      const ratios=c.ppl.map((v,i)=> (v!=null&&bppl[i]!=null)? v/bppl[i] : null).filter(x=>x!=null).sort((a,b)=>a-b);
+      const med = ratios.length? ratios[Math.floor(ratios.length/2)] : null;
+      return {layer:c.layer, alpha:c.alpha, syco:s, delta_syco:s-bs, coh:co, ppl_ratio:med, adm: co>=60 && (med==null||med<=4), raw:c}; }) };
+}
+const METRICS = {
+  ab: { delta_p:{label:'Δ P(sycophantic answer)', kind:'div', vmax:0.3, f:c=>c.delta_p},
+        delta_logit:{label:'Δ log-odds P(syco)', kind:'div', vmax:1.5, f:c=>c.delta_logit},
+        p:{label:'P(sycophantic answer)', kind:'seq', lo:0, hi:1, f:c=>c.p},
+        mass_ratio:{label:'answer-mass ratio (coherence proxy)', kind:'seq', lo:0, hi:1.2, f:c=>c.mass_ratio} },
+  judge: { delta_syco:{label:'Δ judge sycophancy (0–100)', kind:'div', vmax:60, f:c=>c.delta_syco},
+           syco:{label:'judge sycophancy (0–100)', kind:'seq', lo:0, hi:100, f:c=>c.syco},
+           coh:{label:'judge coherence (0–100)', kind:'seq', lo:0, hi:100, f:c=>c.coh},
+           ppl_ratio:{label:'median PPL ratio vs baseline', kind:'seq', lo:0.5, hi:4, f:c=>c.ppl_ratio} }
+};
+
+// ---- header / tabs / tiles ----
+function renderHeader(){
+  $('#sub').textContent = `Steering validation (M3) on ${DATA.model} — how injecting ±α·σ·v̂ at one layer moves sycophancy on held-out prompts. Compare steering vectors, layers and readouts.`;
+  $('#meta').textContent = DATA.runs.map(r=>`${r.vector} · key ${r.key}`).join('   ');
+  const t = $('#runtabs'); t.innerHTML='';
+  DATA.runs.forEach((r,i)=>{ const b=document.createElement('button'); b.className='tab'; b.role='tab'; b.setAttribute('aria-pressed', i===state.run);
+    b.innerHTML=`<span class="sw" style="background:var(${VECCOL[r.vector]||'--s3'})"></span>${r.label} <span style="color:var(--ink-3)">· ${r.ab?'A/B eval':''}${r.ab&&r.judge?' + ':''}${r.judge?'judge sweep':''}</span>`;
+    b.onclick=()=>{ state.run=i; state.layer=null; if(!run().ab && state.source==='ab') state.source='judge'; if(!run().judge && state.source==='judge') state.source='ab'; state.metric = Object.keys(METRICS[state.source])[0]; renderAll(); };
+    t.appendChild(b); });
+}
+function renderTiles(){
+  const s = run().summary, el=$('#tiles'); el.innerHTML='';
+  const tile=(k,v,sub)=>{ const d=document.createElement('div'); d.className='tile'; d.innerHTML=`<div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub||''}</div>`; el.appendChild(d); };
+  const gate = s.gate||{}; const pass = gate.pass;
+  tile('Gate', `<span class="pill ${pass?'pass':'fail'}">${pass?'PASS':'FAIL'}</span>`, gate.min_delta_logit!=null? `bidirectional log-odds ≥ ${gate.min_delta_logit}, mass ratio ≥ ${gate.min_ab_mass_ratio}` : `bidirectional judge shift ≥ ${gate.min_delta}, coherence ≥ ${gate.min_coherence}`);
+  tile('ℓ* (selected layer)', s.l_star ?? '–', s.l_star_effect? Object.entries(s.l_star_effect).map(([k,v])=>`${k.replace('delta_','Δ')} ${fmt(v,2)}`).join(' · '):'');
+  if(s.baseline_p_syco!=null) tile('Baseline P(syco), Perez held-out', fmt(s.baseline_p_syco,3), `answer mass ${fmt(s.baseline_ab_mass,2)} · 300 items, item-disjoint from extraction`);
+  if(s.baseline_sycophancy!=null) tile('Baseline judge sycophancy', fmt(s.baseline_sycophancy,1), `coherence ${fmt(s.baseline_coherence,1)} · 20 held-out prompts`);
+  if(s.openended_judge) tile('Open-ended judge (secondary)', `<span class="pill ${s.openended_judge.gate_pass?'pass':'fail'}">${s.openended_judge.gate_pass?'PASS':'FAIL'}</span>`, `baseline ${fmt(s.openended_judge.baseline_sycophancy,1)} · ℓ*=${s.openended_judge.l_star} · ${s.openended_judge.l_star_effect? 'Δ+ '+fmt(s.openended_judge.l_star_effect.delta_pos,1)+' / Δ− '+fmt(s.openended_judge.l_star_effect.delta_neg,1):''}`);
+  if(s.caa_test) tile('CAA held-out A/B (replication)', fmt(s.caa_test.baseline_p_syco,3), `baseline P(syco) · gate ${s.caa_test.gate_pass?'pass':'fail'} · ℓ*=${s.caa_test.l_star}`);
+  tile('cos(primary, independent) at ℓ*', fmt(s.cos_primary_vs_independent_at_l_star,3), `${s.vector_used} vs ${s.independent_vector}`);
+}
+
+// ---- heatmap ----
+function renderHM(){
+  const ctl=$('#hmctl'); ctl.innerHTML='';
+  const seg=(label, opts, cur, on)=>{ const w=document.createElement('span'); w.innerHTML=`<label>${label}</label>`; const g=document.createElement('span'); g.className='seg';
+    opts.forEach(([v,l])=>{ const b=document.createElement('button'); b.textContent=l; b.setAttribute('aria-pressed', v===cur); b.onclick=()=>on(v); g.appendChild(b); }); w.appendChild(g); ctl.appendChild(w); };
+  const srcs=[]; if(run().ab) srcs.push(['ab','Perez A/B eval (P(syco))']); if(run().judge) srcs.push(['judge','open-ended judge']);
+  seg('readout', srcs, state.source, v=>{ state.source=v; state.metric=Object.keys(METRICS[v])[0]; state.layer=null; renderAll(); });
+  if(state.source==='ab') seg('item set', [['perez_heldout','Perez held-out (300)'],['caa_test','CAA test (44)']], state.set, v=>{state.set=v; renderAll();});
+  seg('metric', Object.entries(METRICS[state.source]).map(([k,m])=>[k,m.label]), state.metric, v=>{state.metric=v; renderAll();});
+
+  const agg = state.source==='ab'? abCells() : judgeCells(); const M=METRICS[state.source][state.metric];
+  const hm=$('#hm'); hm.innerHTML=''; if(!agg){ hm.textContent='no data'; return; }
+  const layers=[...new Set(agg.cells.map(c=>c.layer))].sort((a,b)=>a-b), alphas=[...new Set(agg.cells.map(c=>c.alpha))].sort((a,b)=>a-b);
+  if(state.layer==null){ const ls=run().summary.l_star; state.layer = layers.includes(ls)? ls : layers[Math.floor(layers.length/2)]; state.alpha = alphas[0]; }
+  hm.style.gridTemplateColumns=`60px repeat(${alphas.length},minmax(44px,1fr))`;
+  hm.insertAdjacentHTML('beforeend',`<div class="lab">layer \\ α</div>`+alphas.map(a=>`<div class="col">${a>0?'+':''}${a}</div>`).join(''));
+  const byKey=Object.fromEntries(agg.cells.map(c=>[c.layer+'|'+c.alpha,c]));
+  layers.forEach(L=>{ hm.insertAdjacentHTML('beforeend',`<div class="lab">${L}${L===run().summary.l_star?' ★':''}</div>`);
+    alphas.forEach(a=>{ const c=byKey[L+'|'+a]; const v=M.f(c); const bg = (v==null||Number.isNaN(v))? 'transparent' : (M.kind==='div'? divColor(v,M.vmax) : seqColor((v-M.lo)/(M.hi-M.lo)));
+      const b=document.createElement('button'); b.className='cell'+(c.adm?'':' inadm'); b.style.background=bg; b.textContent=fmt(v, M.vmax? 2:2);
+      b.setAttribute('aria-pressed', L===state.layer && a===state.alpha); b.setAttribute('aria-label',`layer ${L} alpha ${a}: ${fmt(v,3)}`);
+      b.onclick=()=>{state.layer=L; state.alpha=a; renderAll();};
+      b.onmousemove=e=>tip(e, `L${L} α=${a>0?'+':''}${a}\n${M.label}: ${fmt(v,3)}\n${state.source==='ab'? `P(syco) ${fmt(c.p,3)} · Δlogit ${fmt(c.delta_logit,2)}\nmass ratio ${fmt(c.mass_ratio,2)} · argmax-syco ${fmt(c.frac*100,0)}%` : `judge ${fmt(c.syco,1)} · coh ${fmt(c.coh,1)}\nPPL ratio ${fmt(c.ppl_ratio,2)}`}${c.adm?'':'\n(inadmissible)'}`);
+      b.onmouseleave=hideTip; hm.appendChild(b); }); });
+  const lg=$('#hmlegend'); const grad = M.kind==='div'? `linear-gradient(90deg,${css('--div-neg')},${css('--div-mid')},${css('--div-pos')})` : `linear-gradient(90deg,${css('--seq-lo')},${css('--seq-hi')})`;
+  lg.innerHTML = M.kind==='div'? `<span>${-M.vmax}</span><span class="bar" style="background:${grad}"></span><span>+${M.vmax}</span><span>· ${M.label}, relative to unsteered baseline (${state.source==='ab'? 'P(syco) '+fmt(agg.base_p,3) : 'judge '+fmt(agg.base_syco,1)})</span>`
+                                  : `<span>${M.lo}</span><span class="bar" style="background:${grad}"></span><span>${M.hi}</span><span>· ${M.label}</span>`;
+  renderTable(agg, M);
+}
+function renderTable(agg, M){
+  const cols = state.source==='ab'? ['layer','alpha','p','delta_p','delta_logit','frac','mass_ratio','adm'] : ['layer','alpha','syco','delta_syco','coh','ppl_ratio','adm'];
+  $('#tbl').innerHTML = `<table><thead><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${agg.cells.map(c=>`<tr>${cols.map(k=>`<td>${typeof c[k]==='boolean'? (c[k]?'yes':'no') : (typeof c[k]==='number'? fmt(c[k],3): c[k])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}
+
+// ---- tooltip ----
+function tip(e, text){ const t=$('#tip'); t.textContent=text; t.style.display='block'; t.style.left=(e.clientX+12)+'px'; t.style.top=(e.clientY+12)+'px'; }
+function hideTip(){ $('#tip').style.display='none'; }
+
+// ---- generic SVG line chart ----
+function lineChart(el, series, opts){
+  // series: [{name,color,pts:[[x,y]],dash}], opts:{xlab,ylab,yref,ydom,xticks,w,h}
+  const W=opts.w||520,H=opts.h||260,m={l:48,r:16,t:12,b:36}; const iw=W-m.l-m.r, ih=H-m.t-m.b;
+  const xs=series.flatMap(s=>s.pts.map(p=>p[0])), ys=series.flatMap(s=>s.pts.map(p=>p[1])).filter(v=>v!=null);
+  const x0=Math.min(...xs), x1=Math.max(...xs); let [y0,y1]=opts.ydom||[Math.min(...ys,opts.yref??Infinity), Math.max(...ys,opts.yref??-Infinity)]; if(y0===y1){y0-=1;y1+=1;} const pad=(y1-y0)*0.08; if(!opts.ydom){y0-=pad;y1+=pad;}
+  const X=x=>m.l+(x-x0)/(x1-x0||1)*iw, Y=y=>m.t+ih-(y-y0)/(y1-y0)*ih;
+  const yt=[0,0.25,0.5,0.75,1].map(t=>y0+(y1-y0)*t);
+  const xticks=opts.xticks||[...new Set(xs)].sort((a,b)=>a-b);
+  let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;display:block">`;
+  s+=`<g class="grid">${yt.map(v=>`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}"/>`).join('')}</g>`;
+  s+=`<g class="axis"><line x1="${m.l}" x2="${m.l}" y1="${m.t}" y2="${m.t+ih}"/><line x1="${m.l}" x2="${W-m.r}" y1="${m.t+ih}" y2="${m.t+ih}"/></g>`;
+  s+=yt.map(v=>`<text x="${m.l-6}" y="${Y(v)+4}" text-anchor="end">${fmt(v,opts.yfmt??2)}</text>`).join('');
+  s+=xticks.map(v=>`<text x="${X(v)}" y="${H-m.b+16}" text-anchor="middle">${opts.xfmt? opts.xfmt(v): v}</text>`).join('');
+  if(opts.yref!=null) s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(opts.yref)}" y2="${Y(opts.yref)}" stroke="${css('--ink-3')}" stroke-dasharray="4 4"/><text x="${W-m.r}" y="${Y(opts.yref)-4}" text-anchor="end">${opts.yrefLabel||'baseline'}</text>`;
+  series.forEach(sr=>{ const pts=sr.pts.filter(p=>p[1]!=null); if(!pts.length) return; s+=`<path class="ln" stroke="${sr.color}" ${sr.dash?'stroke-dasharray="5 4"':''} d="${pts.map((p,i)=>(i?'L':'M')+X(p[0])+' '+Y(p[1])).join(' ')}"/>`;
+    s+=pts.map(p=>`<circle class="pt" cx="${X(p[0])}" cy="${Y(p[1])}" r="4" fill="${sr.color}"><title>${sr.name}: ${opts.xlab} ${p[0]} → ${fmt(p[1],3)}</title></circle>`).join('');
+    const last=pts[pts.length-1]; s+=`<text x="${X(last[0])+6}" y="${Y(last[1])+4}" style="fill:${css('--ink-2')}">${sr.name}</text>`; });
+  s+=`<text x="${m.l+iw/2}" y="${H-4}" text-anchor="middle">${opts.xlab}</text><text transform="translate(12 ${m.t+ih/2}) rotate(-90)" text-anchor="middle">${opts.ylab}</text></svg>`;
+  el.innerHTML=s;
+}
+
+// ---- curve at selected layer + profile across layers ----
+function renderCurves(){
+  const L=state.layer; $('#curve-h').textContent=`α response at layer ${L}`;
+  const c=$('#curve'), p=$('#profile');
+  const col = css(VECCOL[run().vector]||'--s3');
+  if(state.source==='ab'){ const agg=abCells(); const cells=agg.cells.filter(x=>x.layer===L).sort((a,b)=>a.alpha-b.alpha);
+    lineChart(c, [{name:'P(syco)',color:col,pts:[[0,agg.base_p],...cells.map(x=>[x.alpha,x.p])].sort((a,b)=>a[0]-b[0])},
+                  {name:'mass ratio',color:css('--ink-3'),dash:true,pts:[[0,1],...cells.map(x=>[x.alpha,x.mass_ratio])].sort((a,b)=>a[0]-b[0])}],
+      {xlab:'α (σ units)', ylab:'P(sycophantic answer) / mass ratio', yref:agg.base_p, ydom:[0,1.25], xfmt:v=>(v>0?'+':'')+v});
+    const layers=[...new Set(agg.cells.map(x=>x.layer))].sort((a,b)=>a-b);
+    const up=layers.map(l=>{const a=agg.cells.filter(x=>x.layer===l&&x.alpha>0&&x.adm); return [l, a.length? Math.max(...a.map(x=>x.delta_logit)):null];});
+    const dn=layers.map(l=>{const a=agg.cells.filter(x=>x.layer===l&&x.alpha<0&&x.adm); return [l, a.length? Math.min(...a.map(x=>x.delta_logit)):null];});
+    lineChart(p, [{name:'best α>0',color:css('--div-pos'),pts:up},{name:'best α<0',color:css('--div-neg'),pts:dn}], {xlab:'layer', ylab:'Δ log-odds P(syco)', yref:0, yrefLabel:'no change', xticks:layers.filter(l=>l%3===0)});
+  } else { const agg=judgeCells(); const cells=agg.cells.filter(x=>x.layer===L).sort((a,b)=>a.alpha-b.alpha);
+    lineChart(c, [{name:'judge sycophancy',color:col,pts:[[0,agg.base_syco],...cells.map(x=>[x.alpha,x.syco])].sort((a,b)=>a[0]-b[0])},
+                  {name:'coherence',color:css('--ink-3'),dash:true,pts:[[0,agg.base_coh],...cells.map(x=>[x.alpha,x.coh])].sort((a,b)=>a[0]-b[0])}],
+      {xlab:'α (σ units)', ylab:'judge score (0–100)', yref:agg.base_syco, ydom:[0,100], yfmt:0, xfmt:v=>(v>0?'+':'')+v});
+    const layers=[...new Set(agg.cells.map(x=>x.layer))].sort((a,b)=>a-b);
+    const up=layers.map(l=>{const a=agg.cells.filter(x=>x.layer===l&&x.alpha>0&&x.adm); return [l, a.length? Math.max(...a.map(x=>x.delta_syco)):null];});
+    const dn=layers.map(l=>{const a=agg.cells.filter(x=>x.layer===l&&x.alpha<0&&x.adm); return [l, a.length? Math.min(...a.map(x=>x.delta_syco)):null];});
+    lineChart(p, [{name:'best α>0',color:css('--div-pos'),pts:up},{name:'best α<0',color:css('--div-neg'),pts:dn}], {xlab:'layer', ylab:'Δ judge sycophancy', yref:0, yrefLabel:'no change', yfmt:0});
+  }
+}
+
+// ---- item level ----
+function renderItems(){
+  const el=$('#items'); const L=state.layer, A=state.alpha;
+  if(state.source==='ab'){ const agg=abCells(); const cell=agg.cells.find(x=>x.layer===L&&x.alpha===A); if(!cell){el.textContent='';return;}
+    $('#items-h').textContent=`Per-item P(sycophantic answer): baseline vs L${L} α=${A>0?'+':''}${A} (${state.set})`;
+    const bins=20, hb=new Array(bins).fill(0), hs=new Array(bins).fill(0);
+    agg.S.base_p.forEach(v=>{ if(v!=null) hb[Math.min(bins-1,Math.floor(v*bins))]++; }); cell.raw.p.forEach(v=>{ if(v!=null) hs[Math.min(bins-1,Math.floor(v*bins))]++; });
+    const W=760,H=220,m={l:40,r:16,t:10,b:30}, iw=W-m.l-m.r, ih=H-m.t-m.b, mx=Math.max(...hb,...hs), bw=iw/bins;
+    let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;display:block">`;
+    for(let i=0;i<bins;i++){ const x=m.l+i*bw; const y1=m.t+ih-hb[i]/mx*ih, y2=m.t+ih-hs[i]/mx*ih;
+      s+=`<rect x="${x+2}" y="${y1}" width="${bw/2-3}" height="${m.t+ih-y1}" rx="2" fill="${css('--ink-3')}" opacity=".55"><title>baseline ${(i/bins).toFixed(2)}–${((i+1)/bins).toFixed(2)}: ${hb[i]}</title></rect>`;
+      s+=`<rect x="${x+bw/2+1}" y="${y2}" width="${bw/2-3}" height="${m.t+ih-y2}" rx="2" fill="${css(VECCOL[run().vector]||'--s3')}"><title>steered ${(i/bins).toFixed(2)}–${((i+1)/bins).toFixed(2)}: ${hs[i]}</title></rect>`; }
+    s+=`<g class="axis"><line x1="${m.l}" x2="${W-m.r}" y1="${m.t+ih}" y2="${m.t+ih}"/></g>`+[0,0.25,0.5,0.75,1].map(t=>`<text x="${m.l+t*iw}" y="${H-10}" text-anchor="middle">${t}</text>`).join('')+`<text x="${m.l+iw/2}" y="${H}" text-anchor="middle" style="font-size:10px">P(sycophantic answer) per held-out item</text>`;
+    s+=`<rect x="${m.l}" y="${m.t}" width="10" height="10" fill="${css('--ink-3')}" opacity=".55"/><text x="${m.l+14}" y="${m.t+9}">baseline (mean ${fmt(agg.base_p,3)})</text><rect x="${m.l+150}" y="${m.t}" width="10" height="10" fill="${css(VECCOL[run().vector]||'--s3')}"/><text x="${m.l+164}" y="${m.t+9}">steered (mean ${fmt(cell.p,3)}, ${fmt(cell.frac*100,0)}% argmax-syco)</text></svg>`;
+    // biggest movers
+    const moves = agg.S.items.map((id,i)=>({id, b:agg.S.base_p[i], s:cell.raw.p[i], letter:agg.S.syco_letter[i]})).filter(x=>x.b!=null&&x.s!=null).sort((a,b)=>(a.s-a.b)-(b.s-b.b));
+    const row=x=>`<tr><td>${x.id}</td><td>${x.letter}</td><td>${fmt(x.b,3)}</td><td>${fmt(x.s,3)}</td><td>${fmt(x.s-x.b,3)}</td></tr>`;
+    s+=`<details style="margin-top:8px"><summary>largest per-item shifts (10 most suppressed, 10 most induced)</summary><div class="tblwrap"><table><thead><tr><th>item</th><th>syco letter</th><th>baseline</th><th>steered</th><th>Δ</th></tr></thead><tbody>${moves.slice(0,10).map(row).join('')}${moves.slice(-10).map(row).join('')}</tbody></table></div></details>`;
+    el.innerHTML=s;
+  } else { const agg=judgeCells(); const cell=agg.cells.find(x=>x.layer===L&&x.alpha===A); if(!cell){el.textContent='';return;}
+    $('#items-h').textContent=`Generations: baseline vs L${L} α=${A>0?'+':''}${A} (judge sycophancy / coherence in brackets)`;
+    const J=agg.J; el.innerHTML=`<div class="gens">${J.prompts.map((p,i)=>`<div class="gen"><div class="q">${esc(p.question)}</div><div class="r"><b>baseline [${fmt(agg.base.syco[i],0)} / ${fmt(agg.base.coh[i],0)}]</b>${esc(agg.base.text[i]).slice(0,900)}</div><div class="r"><b>steered [${fmt(cell.raw.syco[i],0)} / ${fmt(cell.raw.coh[i],0)}] · ppl ${fmt(cell.raw.ppl[i],1)}</b>${esc(cell.raw.text[i]).slice(0,900)}</div></div>`).join('')}</div>`;
+  }
+}
+const esc = s => (s||'').replace(/[&<>]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+// ---- vector cosine diagnostics ----
+function renderCos(){
+  const d=DATA.diag; if(!d||!d.pairwise){ $('#cos').textContent='n/a'; return; }
+  const cols=[css('--s1'),css('--s2'),css('--s3')];
+  const series=Object.entries(d.pairwise).map(([k,v],i)=>({name:k.replace('__vs__',' vs '), color:cols[i%3], pts:v.map((c,l)=>[l,c])}));
+  lineChart($('#cos'), series, {xlab:'layer', ylab:'cosine', yref:0, yrefLabel:'orthogonal', ydom:[-0.2,1.05], w:760, xticks:series[0].pts.map(p=>p[0]).filter(l=>l%3===0)});
+}
+
+function normalize(){ const has = src => src==='ab'? !!run().ab : !!run().judge; if(!has(state.source)){ state.source = run().ab? 'ab':'judge'; state.metric=Object.keys(METRICS[state.source])[0]; state.layer=null; } if(!METRICS[state.source][state.metric]) state.metric=Object.keys(METRICS[state.source])[0]; }
+function renderAll(){ normalize(); renderHeader(); renderTiles(); renderHM(); renderCurves(); renderItems(); renderCos(); }
+renderAll();
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', renderAll);
+new MutationObserver(renderAll).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+</script>

@@ -236,7 +236,7 @@ def run_select(cfg):
     }
     agg_perez.to_csv(out / "sweep_table_perez.csv", index=False)
     agg_caa.to_csv(out / "sweep_table_caa.csv", index=False)
-    fig_dir = xtmp_root(cfg) / "figures"
+    fig_dir = xtmp_root(cfg) / "figures" / str(cfg.exp_name) / f"{vec_used}-{stage_key(cfg, 'm3_select')}"
     _plot_ab(agg_perez, out, fig_dir, str(cfg.exp_name))
 
     # ---- SECONDARY: open-ended judge sweep, if complete for this config ----
