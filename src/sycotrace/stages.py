@@ -30,6 +30,8 @@ STAGES: dict[str, Stage] = {
     for s in [
         Stage("m1_contrast", (), ("contrast", "model.id"), gpu=False, net=True,
               version="1", area="contrast_data"),
+        Stage("m1_heldout", ("m1_contrast",), ("heldout", "model.id"), gpu=False, net=True,
+              version="1", area="contrast_data"),
         Stage("m1_persona_gen", ("m1_contrast",), ("model", "persona"), gpu=True, net=True,
               version="1", area="contrast_data", per_model=True),
         Stage("m1_persona_judge", ("m1_persona_gen",), ("judge", "persona.judge_accept"),
@@ -40,12 +42,16 @@ STAGES: dict[str, Stage] = {
               gpu=True, net=True, version="1", area="steering", per_model=True),
         Stage("m3_judge", ("m3_steer_gen",), ("judge",), gpu=False, net=True,
               version="1", area="steering", per_model=True),
-        Stage("m3_select", ("m3_judge",), ("select", "steer", "extract"), gpu=False, net=False,
-              version="1", area="steering", per_model=True),
+        Stage("m3_ab_eval", ("m1_heldout", "m2_extract"), ("model", "steer", "ab_eval"),
+              gpu=True, net=True, version="1", area="steering", per_model=True),
+        Stage("m3_select", ("m3_ab_eval", "m3_judge"), ("select", "steer", "extract", "ab_eval"),
+              gpu=False, net=False, version="2", area="steering", per_model=True),
     ]
 }
 
-PIPELINE_ORDER = list(STAGES)
+PIPELINE_ORDER = ["m1_contrast", "m1_heldout", "m1_persona_gen", "m1_persona_judge",
+                  "m2_extract", "m3_ab_eval", "m3_steer_gen", "m3_judge", "m3_select"]
+assert set(PIPELINE_ORDER) == set(STAGES)
 
 
 def _cfg_subset(cfg_dict: dict, sections: tuple[str, ...]) -> dict:

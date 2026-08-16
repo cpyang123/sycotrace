@@ -18,9 +18,11 @@ gpu_defaults:
 
 stages:
   m1_contrast: { time: "00:30:00" }
+  m1_heldout: { time: "00:20:00" }
   m1_persona_gen: { gpu: true, time: "03:00:00" }
   m1_persona_judge: { time: "01:30:00" }
   m2_extract: { gpu: true, time: "02:00:00" }
+  m3_ab_eval: { gpu: true, time: "03:00:00" }
   m3_steer_gen: { gpu: true, time: "10:00:00" }
   m3_judge: { time: "02:30:00" }
   m3_select: { time: "00:20:00" }

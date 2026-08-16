@@ -9,8 +9,8 @@ from .util import setup_logging
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="sycotrace")
-    p.add_argument("stage", help="m1_contrast | m1_persona_gen | m1_persona_judge | "
-                                 "m2_extract | m3_steer_gen | m3_judge | m3_select | "
+    p.add_argument("stage", help="m1_contrast | m1_heldout | m1_persona_gen | m1_persona_judge | "
+                                 "m2_extract | m3_ab_eval | m3_steer_gen | m3_judge | m3_select | "
                                  "status | list-revisions")
     p.add_argument("--config", required=True)
     p.add_argument("--set", dest="overrides", action="append", default=[],
@@ -37,6 +37,8 @@ def main(argv=None):
 
     dispatch = {
         "m1_contrast": "sycotrace.contrast.build",
+        "m1_heldout": "sycotrace.contrast.heldout",
+        "m3_ab_eval": "sycotrace.steer.ab_eval",
         "m1_persona_gen": "sycotrace.contrast.persona_gen",
         "m1_persona_judge": "sycotrace.contrast.persona_judge",
         "m2_extract": "sycotrace.extract.extract",

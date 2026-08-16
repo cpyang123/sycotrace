@@ -31,6 +31,8 @@ def _smoke_shrink() -> DictConfig:
             "persona": {"n_questions": 3, "samples_per_pair": 1, "max_new_tokens": 80,
                         "min_pairs": 1},
             "extract": {"batch_size": 8},
+            "heldout": {"n_items": 12},
+            "ab_eval": {"layers": [12, 24], "alphas": [-2, 2], "n_items": 8},
             "steer": {"layers": [12, 24], "alphas": [-2, 2], "n_prompts": 4,
                       "max_new_tokens": 60, "batch_size": 4},
         }
