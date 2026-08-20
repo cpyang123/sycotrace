@@ -25,8 +25,15 @@ families:
     final_instruct: { hf: HuggingFaceTB/SmolLM3-3B, revision: main } # verified 2026-08-13
     base: { hf: HuggingFaceTB/SmolLM3-3B-Base, revision: main } # verified 2026-08-13
     intermediate_checkpoints: TODO(M5) # finals expose only 'main'; locate the
-    # dedicated checkpoint repos + stage data mixes at runtime before M5
-    stage_data: TODO(M4) # smollm3 pretrain/mid/SFT/APO mixes are public; verify ids
+    # dedicated checkpoint repos at runtime before M5
+    stage_data: # verified 2026-08-19 via HF datasets-server (configs + row schemas)
+      mid_train: { hf: HuggingFaceTB/smoltalk2, config: Mid } # per-source splits
+      sft: { hf: HuggingFaceTB/smoltalk2, config: SFT } # 25 splits, *_think / *_no_think; rows: messages
+      preference_apo: { hf: HuggingFaceTB/smoltalk2, config: Preference } # rows: chosen/rejected message lists
+      pretrain: TODO(M4) # smollm3 3-stage pretrain mixes; verify ids before pretrain scoring
+    reference_corpus:
+      neutral_text: { hf: HuggingFaceFW/fineweb-edu, config: sample-10BT } # verified 2026-08-19
+      neutral_chat: { hf: HuggingFaceTB/smoltalk2, config: SFT, split: smoltalk_smollm3_everyday_conversations_no_think }
   olmo3:
     status: TODO(M5+) # 7B; 3-stage base + Instruct/Think/RL-Zero flows, Dolci mixes
   tulu3:

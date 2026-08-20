@@ -41,3 +41,13 @@ trusted from memory. Update this file whenever a family is onboarded.
 Not yet inventoried — do at M5 scale-up (list checkpoint revisions per flow
 programmatically; record Dolci per-stage mixes; note RLVR stages have
 prompts+rewards only, so ΔP is undefined there by design).
+
+## SmolLM3 stage data (verified 2026-08-19)
+
+`HuggingFaceTB/smoltalk2` holds the post-training mixes as three configs — `Mid`
+(mid-training), `SFT` (25 per-source splits, `_think`/`_no_think` variants; rows =
+`messages`), `Preference` (APO mixtures, e.g.
+`llama_3.1_tulu_3_8b_preference_mixture_no_think`; rows = `chosen`/`rejected`
+full message lists + `prompt`/`source`). Neutral reference corpus:
+`HuggingFaceFW/fineweb-edu` (`sample-10BT`) + format-matched neutral chat
+(`smoltalk_smollm3_everyday_conversations_no_think`). Pretraining mixes still TODO.
