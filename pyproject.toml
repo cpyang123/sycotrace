@@ -21,6 +21,7 @@ dependencies = [
     "tqdm>=4.66",
     "matplotlib>=3.8",
     "datasets>=5.0.1",
+    "zstandard>=0.25.0",
 ]
 
 [dependency-groups]
