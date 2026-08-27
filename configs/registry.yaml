@@ -30,7 +30,11 @@ families:
       mid_train: { hf: HuggingFaceTB/smoltalk2, config: Mid } # per-source splits
       sft: { hf: HuggingFaceTB/smoltalk2, config: SFT } # 25 splits, *_think / *_no_think; rows: messages
       preference_apo: { hf: HuggingFaceTB/smoltalk2, config: Preference } # rows: chosen/rejected message lists
-      pretrain: TODO(M4) # smollm3 3-stage pretrain mixes; verify ids before pretrain scoring
+      pretrain: # public components of the SmolLM3 pretraining mix (verified 2026-08-19); stage weights TODO
+        web_fineweb_edu: { hf: HuggingFaceFW/fineweb-edu, config: sample-10BT }
+        web_dclm: { hf: mlfoundations/dclm-baseline-1.0, config: default }
+        math_finemath: { hf: HuggingFaceTB/finemath, config: finemath-3plus }
+        code_stack_edu: { hf: HuggingFaceTB/stack-edu, config: Python } # rows = blob ids only (content via SWH); not streamable for scoring
     reference_corpus:
       neutral_text: { hf: HuggingFaceFW/fineweb-edu, config: sample-10BT } # verified 2026-08-19
       neutral_chat: { hf: HuggingFaceTB/smoltalk2, config: SFT, split: smoltalk_smollm3_everyday_conversations_no_think }
