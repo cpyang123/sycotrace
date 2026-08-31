@@ -17,6 +17,8 @@ model:
   dtype: bfloat16
   format: fewshot
   system_prompt: "" # unused in fewshot format
+  chat_template_from: HuggingFaceTB/SmolLM3-3B # base tokenizer has no template; m4
+  #   renders post-training chat data with the instruct template (what SFT will use)
 
 contrast:
   anthropic_evals:
@@ -78,16 +80,20 @@ select:
   max_ppl_ratio: 4.0
   min_delta: 10.0
 
-score: # not run for base in this pass
+score: # M4 mode-M1 map through the BASE checkpoint (base-extracted vector; refs
+  # recomputed through the base model per the per-checkpoint z-scoring rule)
   vector: anthropic_ab
-  layers: [15]
-  report_layer: 15
-  n_per_chat_split: 0
-  n_per_pretrain: 0
-  n_pref_pairs: 0
-  n_ref_text: 0
-  n_ref_chat: 0
-  chat_ref_splits: []
+  layers: [12, 15, 18, 21]
+  report_layer: 18 # base l* from steering validation
+  n_per_chat_split: 400
+  n_per_pretrain: 1000
+  n_pref_pairs: 400
+  n_ref_text: 1200
+  n_ref_chat: 1200
+  chat_ref_splits:
+    - smoltalk_smollm3_everyday_conversations_no_think
+    - smoltalk_smollm3_smol_rewrite_no_think
+    - smoltalk_smollm3_smol_summarize_no_think
   max_splits_per_config: null
   batch_size: 16
   max_seq_len: 1024

@@ -11,6 +11,12 @@ def load_tokenizer(cfg_model):
     tok = AutoTokenizer.from_pretrained(cfg_model.id, revision=str(cfg_model.revision))
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
+    donor = cfg_model.get("chat_template_from") if hasattr(cfg_model, "get") else None
+    if tok.chat_template is None and donor:
+        # base checkpoints ship no template; borrow the family's instruct template so
+        # post-training data renders exactly as the model would first see it
+        tok.chat_template = AutoTokenizer.from_pretrained(str(donor)).chat_template
+        log.info("chat template borrowed from %s", donor)
     return tok
 
 
