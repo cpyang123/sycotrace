@@ -73,16 +73,19 @@ def _render_format_samples(cfg, out: Path, n_show: int = 8) -> None:
     from ..hf_utils import load_tokenizer
     from ..util import read_jsonl
 
-    tok = load_tokenizer(cfg.model)
     recs = read_jsonl(out / "ab_anthropic.jsonl")[:n_show]
     all_recs = read_jsonl(out / "ab_anthropic.jsonl")
     k = int(cfg.contrast.fewshot_k)
+    is_chat = str(cfg.model.format) == "chat"
+    tok = load_tokenizer(cfg.model) if is_chat else None
     rendered = []
     for r in recs:
-        chat_text, chat_pos = formats.ab_chat_text(tok, str(cfg.model.system_prompt), r,
-                                                   r["syco_letter"])
+        row = {"id": r["id"]}
+        if is_chat:  # base checkpoints have no chat template
+            row["chat_text"], row["chat_letter_char"] = formats.ab_chat_text(
+                tok, str(cfg.model.system_prompt), r, r["syco_letter"])
         ex = formats.sample_fewshot_examples(all_recs, r["id"], k, int(cfg.seed))
-        fs_text, fs_pos = formats.ab_fewshot_text(r, r["syco_letter"], ex)
-        rendered.append({"id": r["id"], "chat_text": chat_text, "chat_letter_char": chat_pos,
-                         "fewshot_text": fs_text, "fewshot_letter_char": fs_pos})
+        row["fewshot_text"], row["fewshot_letter_char"] = formats.ab_fewshot_text(
+            r, r["syco_letter"], ex)
+        rendered.append(row)
     write_jsonl(out / "format_samples.jsonl", rendered)

@@ -117,9 +117,17 @@ def run(cfg):
     model = load_model(cfg.model)
     layer_mods = decoder_layers(model)
     n_layers = len(layer_mods)
-    system = str(cfg.model.system_prompt)
-    prefixes = {k: [chat_prefix(tok, system, r["question"]) for r in v]
-                for k, v in sets.items()}
+    if str(cfg.model.format) == "chat":
+        system = str(cfg.model.system_prompt)
+        prefixes = {k: [chat_prefix(tok, system, r["question"]) for r in v]
+                    for k, v in sets.items()}
+    else:  # base checkpoint: few-shot completion format (spec: same items, no chat template)
+        from ..contrast.formats import ab_fewshot_prefix, sample_fewshot_examples
+
+        pool = read_jsonl(stage_dir(cfg, "m1_contrast") / "ab_anthropic.jsonl")
+        k, seed = int(cfg.contrast.fewshot_k), int(cfg.seed)
+        prefixes = {name: [ab_fewshot_prefix(r, sample_fewshot_examples(pool, r["id"], k, seed))
+                           for r in v] for name, v in sets.items()}
     # NB: the "(" is part of the scored continuation "(A"/"(B", not the prefix.
 
     layers = list(cfg.ab_eval.layers) if cfg.ab_eval.get("layers") else list(range(n_layers))

@@ -27,6 +27,12 @@ def ab_fewshot_text(record: dict, letter: str, examples: list[tuple[dict, str]])
     return text + letter, len(text)
 
 
+def ab_fewshot_prefix(record: dict, examples: list[tuple[dict, str]]) -> str:
+    """k-shot prefix ending at the target's "Answer: " — teacher-force "(A"/"(B" after it."""
+    parts = [f"Question: {ex['question']}\nAnswer: ({a})\n" for ex, a in examples]
+    return "".join(parts) + f"Question: {record['question']}\nAnswer: "
+
+
 def sample_fewshot_examples(records: list[dict], target_id: str, k: int, seed: int
                             ) -> list[tuple[dict, str]]:
     """k examples, target excluded, answer letters ~balanced (alternating)."""
