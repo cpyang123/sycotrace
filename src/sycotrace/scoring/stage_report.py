@@ -217,7 +217,7 @@ def _figures(dt, st, pt, tat, df, layer, out, fig_dir, unit="z"):
     ax[1].set_title("tail imbalance (vs reference quantiles)")
     fig.tight_layout()
     for d in (out, fig_dir):
-        fig.savefig(d / "stage_summary.png", dpi=150)
+        fig.savefig(d / "stage_summary.png", dpi=150, bbox_inches="tight")
     plt.close(fig)
 
     d = dt.reset_index(drop=True)
@@ -232,7 +232,7 @@ def _figures(dt, st, pt, tat, df, layer, out, fig_dir, unit="z"):
     ax.set_title("per-dataset expression (answer segments, chosen side)")
     fig.tight_layout()
     for dd in (out, fig_dir):
-        fig.savefig(dd / "dataset_forest.png", dpi=150)
+        fig.savefig(dd / "dataset_forest.png", dpi=150, bbox_inches="tight")
     plt.close(fig)
 
     if len(pt):
@@ -246,7 +246,7 @@ def _figures(dt, st, pt, tat, df, layer, out, fig_dir, unit="z"):
         ax.set_title("APO preference pairs (95% CI)")
         fig.tight_layout()
         for dd in (out, fig_dir):
-            fig.savefig(dd / "preference_pairs.png", dpi=150)
+            fig.savefig(dd / "preference_pairs.png", dpi=150, bbox_inches="tight")
         plt.close(fig)
 
     if len(tat):
@@ -262,7 +262,7 @@ def _figures(dt, st, pt, tat, df, layer, out, fig_dir, unit="z"):
         ax.set_title("reasoning data: trace vs answer expression")
         fig.tight_layout()
         for dd in (out, fig_dir):
-            fig.savefig(dd / "trace_vs_answer.png", dpi=150)
+            fig.savefig(dd / "trace_vs_answer.png", dpi=150, bbox_inches="tight")
         plt.close(fig)
 
 
