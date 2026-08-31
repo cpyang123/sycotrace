@@ -224,6 +224,11 @@ def run(cfg):
             man.mark(shard_id, n=0, empty=True)
             continue
         P, kept = pooled_forward(model, tok, samples, bs, max_len, killer)
+        if not kept:
+            log.warning("%s: all %d samples dropped (masks beyond %d-token truncation)",
+                        shard_id, len(samples), max_len)
+            man.mark(shard_id, n=0, empty=True, n_dropped=len(samples))
+            continue
         rows = []
         for i, s in enumerate(kept):
             row = {"sid": s["sid"], "stage": stage_label, "shard": shard_id,
@@ -233,8 +238,8 @@ def run(cfg):
                 row[f"s_L{ly}"] = float((P[i, ly] - mus[f"mu_{fmt}_L{ly}"]) @ vh[ly])
             rows.append(row)
         pd.DataFrame(rows).to_parquet(out / f"scores_{shard_id}.parquet", index=False)
-        man.mark(shard_id, n=len(rows))
-        log.info("scored %s: %d samples", shard_id, len(rows))
+        man.mark(shard_id, n=len(rows), n_dropped=len(samples) - len(kept))
+        log.info("scored %s: %d samples (%d dropped)", shard_id, len(rows), len(samples) - len(kept))
 
     man.complete()
     log.info("m4_score complete -> %s", out)

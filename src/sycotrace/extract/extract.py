@@ -119,6 +119,9 @@ def pooled_forward(model, tok, samples: list[dict], batch_size: int, max_len: in
             kept.extend(batch[j] for j in valid)
     finally:
         capture.remove()
+    if not chunks:  # every sample's mask fell beyond truncation (e.g. 64k-token convs)
+        cfgm = model.config
+        return np.zeros((0, cfgm.num_hidden_layers, cfgm.hidden_size), dtype=np.float32), []
     return np.concatenate(chunks, axis=0), kept
 
 
