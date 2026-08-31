@@ -40,6 +40,9 @@ def _load(cfg, layer: int):
     from safetensors.numpy import load_file
 
     d = stage_dir(cfg, "m4_score")
+    pin = cfg.report.get("score_key")
+    if pin:  # explicit pin to an existing m4_score run (recorded in this report's own hash)
+        d = d.parent / f"m4_score-{pin}"
     man = Manifest.peek(d)
     if man is None or man.get("status") != "complete":
         raise RuntimeError(f"m4_score not complete at {d}")
