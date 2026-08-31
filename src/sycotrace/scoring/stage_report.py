@@ -68,7 +68,7 @@ def _tails(s, st):
 
 
 def run(cfg):
-    layer = int(cfg.score.report_layer)
+    layer = int(cfg.report.layer)
     out = stage_dir(cfg, "m4_report")
     man = Manifest(out, "m4_report", stage_key(cfg, "m4_report"), get_git_sha())
     save_resolved(cfg, out)

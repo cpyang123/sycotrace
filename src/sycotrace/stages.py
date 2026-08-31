@@ -48,7 +48,7 @@ STAGES: dict[str, Stage] = {
               gpu=False, net=False, version="2", area="steering", per_model=True),
         Stage("m4_score", ("m2_extract",), ("model", "score", "extract"), gpu=True, net=True,
               version="1", area="scores", per_model=True),
-        Stage("m4_report", ("m4_score",), ("score",), gpu=False, net=False,
+        Stage("m4_report", ("m4_score",), ("score", "report"), gpu=False, net=False,
               version="1", area="scores", per_model=True),
     ]
 }
