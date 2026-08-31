@@ -34,6 +34,7 @@ def _smoke_shrink() -> DictConfig:
             "heldout": {"n_items": 12},
             "ab_eval": {"layers": [12, 24], "alphas": [-2, 2], "n_items": 8},
             "report": {"layer": 15},
+            "ppl": {"n_texts": 6, "alphas": [-2, 2]},
             "score": {"layers": [15], "n_per_chat_split": 6, "n_per_pretrain": 6,
                       "n_pref_pairs": 4, "n_ref_text": 30, "n_ref_chat": 30,
                       "max_splits_per_config": 2},

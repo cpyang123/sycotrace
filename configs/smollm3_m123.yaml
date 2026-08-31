@@ -99,6 +99,13 @@ score: # M4 mode-M1 expression scoring: vector from the FINAL checkpoint over al
   batch_size: 16
   max_seq_len: 1024
 
+ppl: # m3_ppl: perplexity-vs-alpha at the selected layer
+  layer: 15 # l* from steering validation
+  alphas: [-3, -2, -1, 1, 2, 3]
+  n_texts: 150
+  batch_size: 8
+  ab_key: de927df22d # pinned m3_ab_eval run for the behavior panel
+
 report: # m4_report options (hashed only by m4_report)
   center: pipeline # pipeline (raw s, 0 = mean of pooled pipeline sample) | neutral (z vs refs)
   layer: 15

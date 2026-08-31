@@ -43,6 +43,7 @@ def main(argv=None):
         "m1_persona_judge": "sycotrace.contrast.persona_judge",
         "m2_extract": "sycotrace.extract.extract",
         "m3_steer_gen": "sycotrace.steer.steering",
+        "m3_ppl": "sycotrace.steer.ppl_curve",
         "m4_score": "sycotrace.scoring.score",
         "m4_report": "sycotrace.scoring.stage_report",
     }
