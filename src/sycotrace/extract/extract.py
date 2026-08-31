@@ -68,13 +68,14 @@ def _build_mask(offsets, spec, seq_len: int):
         except ValueError:
             return None
         m[idx] = 1.0
-    else:
-        s, e = spec[1], spec[2]
+        return m
+    ranges = spec[1] if kind == "spans" else [(spec[1], spec[2])]
+    for s, e in ranges:
         for i, (ts, te) in enumerate(offsets):
             if te > ts and ts >= s and ts < e:
                 m[i] = 1.0
-        if m.sum() == 0:
-            return None
+    if m.sum() == 0:
+        return None
     return m
 
 
@@ -103,6 +104,7 @@ def pooled_forward(model, tok, samples: list[dict], batch_size: int, max_len: in
                 if m is None:
                     log.warning("skipping %s: mask empty after truncation", s["sid"])
                     continue
+                batch[j]["n_mask_tokens"] = int(m.sum())
                 masks.append(m)
                 valid.append(j)
             if not valid:

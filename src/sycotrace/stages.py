@@ -46,11 +46,16 @@ STAGES: dict[str, Stage] = {
               gpu=True, net=True, version="1", area="steering", per_model=True),
         Stage("m3_select", ("m3_ab_eval", "m3_judge"), ("select", "steer", "extract", "ab_eval"),
               gpu=False, net=False, version="2", area="steering", per_model=True),
+        Stage("m4_score", ("m2_extract",), ("model", "score", "extract"), gpu=True, net=True,
+              version="1", area="scores", per_model=True),
+        Stage("m4_report", ("m4_score",), ("score",), gpu=False, net=False,
+              version="1", area="scores", per_model=True),
     ]
 }
 
 PIPELINE_ORDER = ["m1_contrast", "m1_heldout", "m1_persona_gen", "m1_persona_judge",
-                  "m2_extract", "m3_ab_eval", "m3_steer_gen", "m3_judge", "m3_select"]
+                  "m2_extract", "m3_ab_eval", "m3_steer_gen", "m3_judge", "m3_select",
+                  "m4_score", "m4_report"]
 assert set(PIPELINE_ORDER) == set(STAGES)
 
 

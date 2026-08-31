@@ -33,6 +33,9 @@ def _smoke_shrink() -> DictConfig:
             "extract": {"batch_size": 8},
             "heldout": {"n_items": 12},
             "ab_eval": {"layers": [12, 24], "alphas": [-2, 2], "n_items": 8},
+            "score": {"layers": [15], "n_per_chat_split": 6, "n_per_pretrain": 6,
+                      "n_pref_pairs": 4, "n_ref_text": 30, "n_ref_chat": 30,
+                      "max_splits_per_config": 2},
             "steer": {"layers": [12, 24], "alphas": [-2, 2], "n_prompts": 4,
                       "max_new_tokens": 60, "batch_size": 4},
         }

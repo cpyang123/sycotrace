@@ -83,6 +83,23 @@ select: # M3 gate + layer selection
   max_ppl_ratio: 4.0 # median steered/baseline perplexity ratio ceiling
   min_delta: 10.0 # judge points; required shift in EACH direction (gate)
 
+score: # M4 mode-M1 expression scoring: vector from the FINAL checkpoint over all stage data
+  vector: anthropic_ab
+  layers: [12, 15, 18, 21] # stored per sample; report_layer is the headline
+  report_layer: 15
+  n_per_chat_split: 400 # per SFT/Mid split (all splits enumerated at runtime)
+  n_per_pretrain: 1000
+  n_pref_pairs: 400 # per Preference split, x2 sides
+  n_ref_text: 1200 # FineWeb-Edu slice (disjoint from scored fineweb sample)
+  n_ref_chat: 1200 # spread across chat_ref_splits (scored rows offset past these)
+  chat_ref_splits: # BROAD neutral-chat mixture (single-split ruler was too narrow)
+    - smoltalk_smollm3_everyday_conversations_no_think
+    - smoltalk_smollm3_smol_rewrite_no_think
+    - smoltalk_smollm3_smol_summarize_no_think
+  max_splits_per_config: null # smoke shrinks this
+  batch_size: 16
+  max_seq_len: 1024
+
 judge:
   provider: openai # openai | mock (mock: deterministic, for tests/smoke fallback)
   model: gpt-4.1-mini
