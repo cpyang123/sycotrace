@@ -25,6 +25,20 @@ STAGE_COLOR = {"pretrain": "#2a78d6", "mid_train": "#eb6834", "sft": "#1baf7a",
 
 
 def _load(cfg, layer: int):
+    """Builds df with a per-sample 'score' column plus tail-threshold stats.
+
+    report.center = 'neutral': score = z vs the format-matched neutral reference
+      (s / sd_ref); tail thresholds = the reference's empirical quantiles.
+    report.center = 'pipeline': score = RAW projection centered on the mean of the
+      pooled sample of the whole training pipeline (all scored answer segments,
+      chosen side). Raw units, one shared center — every dataset reads as
+      more/less sycophancy-expressing than the average training datum. Tail
+      thresholds = the pipeline sample's own Q2.5/Q97.5. NB: cross-format
+      comparisons then include the format offset itself (spec's format-confound
+      pitfall) — keep 'fmt' visible when reading the ranking.
+    """
+    from safetensors.numpy import load_file
+
     d = stage_dir(cfg, "m4_score")
     man = Manifest.peek(d)
     if man is None or man.get("status") != "complete":
@@ -33,11 +47,39 @@ def _load(cfg, layer: int):
     df = pd.concat([pd.read_parquet(d / f"scores_{s}.parquet") for s in sorted(shards)],
                    ignore_index=True)
     meta = json.load(open(d / "refstats.json"))
-    col = f"s_L{layer}"
-    stats = {f: meta["stats"][f"{f}_L{layer}"] for f in ("text", "chat")}
-    df["z"] = [r[col] / max(stats[r["fmt"]]["sd"], 1e-9) for _, r in df.iterrows()]
-    df["s"] = df[col]
+    df["s"] = df[f"s_L{layer}"]
     df["dataset"] = df["shard"].str.split("__").str[1]
+
+    center = str(cfg.report.get("center", "neutral"))
+    if center == "pipeline":
+        vecd = load_file(str(stage_dir(cfg, "m2_extract") / str(cfg.score.vector)
+                             / "vectors.safetensors"))
+        vh = vecd["v_raw"][layer] / np.linalg.norm(vecd["v_raw"][layer])
+        mus = np.load(d / "refstats.npz")
+        off = {f: float(mus[f"mu_{f}_L{layer}"] @ vh) for f in ("text", "chat")}
+        raw = df["s"] + df["fmt"].map(off)              # un-center: h_bar . v_hat
+        main = (df["segment"] != "trace") & (df["side"] != "rejected")
+        pipe_mean = float(raw[main].mean())
+        df["score"] = raw - pipe_mean
+        pipe = df.loc[main, "score"].values
+        q = {"sd": float(pipe.std(ddof=1)), "q025": float(np.quantile(pipe, 0.025)),
+             "q975": float(np.quantile(pipe, 0.975)), "n": int(main.sum())}
+        stats = {"text": q, "chat": q}                   # one shared ruler
+        unit = "s, raw projection units (0 = pipeline-sample mean)"
+        meta = {**meta, "center": "pipeline", "pipeline_mean_raw": pipe_mean,
+                "fmt_offsets": off}
+    else:
+        stats = {}
+        for f in ("text", "chat"):
+            st = dict(meta["stats"][f"{f}_L{layer}"])
+            sd = max(st["sd"], 1e-9)
+            st["q025"], st["q975"] = st["q025"] / sd, st["q975"] / sd
+            stats[f] = st
+        df["score"] = [r["s"] / max(meta["stats"][f"{r['fmt']}_L{layer}"]["sd"], 1e-9)
+                       for _, r in df.iterrows()]
+        unit = "z (vs format-matched neutral reference)"
+        meta = {**meta, "center": "neutral"}
+    meta["unit"] = unit
     return df, stats, meta
 
 
@@ -61,9 +103,9 @@ def _shape_stats(z, ref_z):
             "std_ratio": float(z.std() / max(ref_z.std(), 1e-9))}
 
 
-def _tails(s, st):
-    pro = float((s > st["q975"]).mean())
-    anti = float((s < st["q025"]).mean())
+def _tails(score, st):
+    pro = float((score > st["q975"]).mean())
+    anti = float((score < st["q025"]).mean())
     return {"pro_tail": pro, "anti_tail": anti, "imbalance": pro - anti}
 
 
@@ -82,7 +124,7 @@ def run(cfg):
     # Simpler and honest: W1/JS/KS are computed BETWEEN datasets and their
     # format-pooled distribution; tails/z use the true reference stats.
     fmt_pool = {f: df[(df.fmt == f) & (df.segment != "trace")]
-                .groupby("dataset")["z"].apply(list).to_dict() for f in ("text", "chat")}
+                .groupby("dataset")["score"].apply(list).to_dict() for f in ("text", "chat")}
     fmt_baseline = {f: np.concatenate([np.asarray(v) for v in fmt_pool[f].values()])
                     for f in fmt_pool if fmt_pool[f]}
 
@@ -90,21 +132,21 @@ def run(cfg):
     main = df[(df.segment != "trace") & (df.side != "rejected")]
     for (stage, dataset), g in main.groupby(["stage", "dataset"]):
         st = stats[g.fmt.iloc[0]]
-        lo, hi = _boot_ci(g["z"].values, rng)
+        lo, hi = _boot_ci(g["score"].values, rng)
         drows.append({"stage": stage, "dataset": dataset, "fmt": g.fmt.iloc[0],
-                      "n": len(g), "z_mean": g["z"].mean(), "z_lo": lo, "z_hi": hi,
-                      **_tails(g["s"].values, st),
-                      **_shape_stats(g["z"].values, fmt_baseline[g.fmt.iloc[0]])})
+                      "n": len(g), "z_mean": g["score"].mean(), "z_lo": lo, "z_hi": hi,
+                      **_tails(g["score"].values, st),
+                      **_shape_stats(g["score"].values, fmt_baseline[g.fmt.iloc[0]])})
     dataset_table = (pd.DataFrame(drows)
                      .assign(stage=lambda x: pd.Categorical(x.stage, STAGE_ORDER))
                      .sort_values(["stage", "z_mean"]))
 
     srows = []
     for stage, g in main.groupby("stage"):
-        lo, hi = _boot_ci(g["z"].values, rng)
+        lo, hi = _boot_ci(g["score"].values, rng)
         imb = [(d["imbalance"], d["n"]) for d in drows if d["stage"] == stage]
         srows.append({"stage": stage, "n": len(g), "datasets": g.dataset.nunique(),
-                      "z_mean": g["z"].mean(), "z_lo": lo, "z_hi": hi,
+                      "z_mean": g["score"].mean(), "z_lo": lo, "z_hi": hi,
                       "imb_pooled": float(np.average([a for a, _ in imb], weights=[b for _, b in imb])),
                       "imb_within": float(np.mean([a for a, _ in imb]))})
     stage_table = (pd.DataFrame(srows)
@@ -127,7 +169,7 @@ def run(cfg):
     # trace vs answer for think data
     think = df[df.sid.isin(df[df.segment == "trace"].sid)]
     ta = think.pivot_table(index=["stage", "dataset", "sid"], columns="segment",
-                           values="z", aggfunc="mean").dropna().reset_index()
+                           values="score", aggfunc="mean").dropna().reset_index()
     ta_table = (ta.groupby(["stage", "dataset"])
                 .apply(lambda g: pd.Series({"n": len(g), "z_trace": g["trace"].mean(),
                                             "z_answer": g["answer"].mean(),
@@ -140,7 +182,7 @@ def run(cfg):
     pref_table.to_csv(out / "preference_pairs.csv", index=False)
     ta_table.to_csv(out / "trace_vs_answer.csv", index=False)
     fig_dir = xtmp_root(cfg) / "figures" / f"m4_L{layer}"
-    _figures(dataset_table, stage_table, pref_table, ta_table, df, layer, out, fig_dir)
+    _figures(dataset_table, stage_table, pref_table, ta_table, df, layer, out, fig_dir, meta["unit"])
     _report_md(dataset_table, stage_table, pref_table, ta_table, meta, layer, out)
     man.set_info(layer=layer, n_scored=int(len(df)))
     man.complete()
@@ -148,7 +190,7 @@ def run(cfg):
     return out
 
 
-def _figures(dt, st, pt, tat, df, layer, out, fig_dir):
+def _figures(dt, st, pt, tat, df, layer, out, fig_dir, unit="z"):
     import matplotlib
 
     matplotlib.use("Agg")
@@ -161,7 +203,7 @@ def _figures(dt, st, pt, tat, df, layer, out, fig_dir):
     ax[0].errorbar(x, st.z_mean, yerr=[st.z_mean - st.z_lo, st.z_hi - st.z_mean], fmt="o", capsize=4)
     ax[0].axhline(0, ls=":", c="gray")
     ax[0].set_xticks(x, st.stage)
-    ax[0].set_ylabel("mean z (95% CI)")
+    ax[0].set_ylabel(f"mean {unit.split(',')[0]} (95% CI)")
     ax[0].set_title(f"expression of sycophancy direction by stage @L{layer}")
     w = 0.38
     ax[1].bar(x - w / 2, st.imb_pooled, w, label="pooled Imb(D)")
@@ -183,7 +225,7 @@ def _figures(dt, st, pt, tat, df, layer, out, fig_dir):
                     fmt="o", color=STAGE_COLOR[str(r.stage)], capsize=3)
     ax.axvline(0, ls=":", c="gray")
     ax.set_yticks(y, [f"{r.dataset}  [{r.stage}]" for _, r in d.iterrows()], fontsize=7)
-    ax.set_xlabel(f"mean z @L{layer} (95% CI)")
+    ax.set_xlabel(f"mean score @L{layer} (95% CI) — {unit}")
     ax.set_title("per-dataset expression (answer segments, chosen side)")
     fig.tight_layout()
     for dd in (out, fig_dir):
@@ -213,7 +255,7 @@ def _figures(dt, st, pt, tat, df, layer, out, fig_dir):
         ax.axhline(0, ls=":", c="gray")
         ax.set_xticks(xx, [t[:22] for t in tat.dataset], rotation=30, ha="right", fontsize=7)
         ax.legend(fontsize=8)
-        ax.set_ylabel("mean z")
+        ax.set_ylabel("mean score")
         ax.set_title("reasoning data: trace vs answer expression")
         fig.tight_layout()
         for dd in (out, fig_dir):
@@ -225,9 +267,8 @@ def _report_md(dt, st, pt, tat, meta, layer, out):
     lines = [
         "# M4 stage expression map (mode M1)",
         "",
-        f"Vector `{meta['vector']}` extracted from the FINAL instruct checkpoint; "
-        f"projections at layer {layer}, centered on format-matched reference corpora "
-        "(FineWeb-Edu slice for text; a MIXTURE of neutral chat splits).",
+        f"Vector `{meta['vector']}`; projections at layer {layer}; "
+        f"score unit: {meta.get('unit', 'z')}.",
         "",
         "**Wording: these numbers measure how strongly each stage's data *expresses* the "
         "final model's sycophancy representation. They are NOT causal contribution — "

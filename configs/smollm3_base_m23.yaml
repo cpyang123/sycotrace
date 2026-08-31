@@ -97,7 +97,8 @@ score: # M4 mode-M1 map through the BASE checkpoint (base-extracted vector; refs
   batch_size: 16
   max_seq_len: 1024
 
-report: # m4_report headline layer (hashed only by m4_report)
+report: # m4_report options (hashed only by m4_report)
+  center: pipeline # pipeline (raw s, 0 = mean of pooled pipeline sample) | neutral (z vs refs)
   layer: 18
 
 judge:
