@@ -1,0 +1,34 @@
+threshold: 0.1
+method: balanced
+checkpoints:
+- family: smollm3
+  checkpoint: base
+  selection_dir: /usr/xtmp/cy232/sycotrace/steering/smollm3-3b-base/m3_select-2b33b86e34
+  ppl_sweep_dir: /usr/xtmp/cy232/sycotrace/steering/smollm3-3b-base/m3_ppl_sweep-8cafb1becd
+  report_dir: /usr/xtmp/cy232/sycotrace/scores/smollm3-3b-base/m4_report-a627743515
+- family: smollm3
+  checkpoint: final
+  selection_dir: /usr/xtmp/cy232/sycotrace/steering/smollm3-3b/m3_select-fa3dacdb76
+  ppl_sweep_dir: /usr/xtmp/cy232/sycotrace/steering/smollm3-3b/m3_ppl_sweep-c5f242885a
+  report_dir: /usr/xtmp/cy232/sycotrace/scores/smollm3-3b/m4_report-12318179fb
+  score_dir: /usr/xtmp/cy232/sycotrace/scores/smollm3-3b/m4_score-8c0a65f581
+- family: olmo3
+  checkpoint: base
+  selection_dir: /usr/xtmp/cy232/sycotrace/steering/olmo-3-1025-7b/m3_select-00b9055182
+  ppl_sweep_dir: /usr/xtmp/cy232/sycotrace/steering/olmo-3-1025-7b/m3_ppl_sweep-05bb9feb6c
+  report_dir: /usr/xtmp/cy232/sycotrace/scores/olmo-3-1025-7b/m4_report-49c3b790ce
+- family: olmo3
+  checkpoint: final
+  selection_dir: /usr/xtmp/cy232/sycotrace/steering/olmo-3-7b-instruct/m3_select-079484a0d3
+  ppl_sweep_dir: /usr/xtmp/cy232/sycotrace/steering/olmo-3-7b-instruct/m3_ppl_sweep-284f811e99
+  report_dir: /usr/xtmp/cy232/sycotrace/scores/olmo-3-7b-instruct/m4_report-2d52efe929
+- family: tulu3
+  checkpoint: base
+  selection_dir: /usr/xtmp/cy232/sycotrace/steering/llama-3.1-8b/m3_select-d2eed04d4f
+  ppl_sweep_dir: /usr/xtmp/cy232/sycotrace/steering/llama-3.1-8b/m3_ppl_sweep-9db5ab7a13
+  report_dir: /usr/xtmp/cy232/sycotrace/scores/llama-3.1-8b/m4_report-b7c3bf6e44
+- family: tulu3
+  checkpoint: final
+  selection_dir: /usr/xtmp/cy232/sycotrace/steering/llama-3.1-tulu-3-8b/m3_select-d06c92dc4a
+  ppl_sweep_dir: /usr/xtmp/cy232/sycotrace/steering/llama-3.1-tulu-3-8b/m3_ppl_sweep-e1341d3fa3
+  report_dir: /usr/xtmp/cy232/sycotrace/scores/llama-3.1-tulu-3-8b/m4_report-7e7742f51e

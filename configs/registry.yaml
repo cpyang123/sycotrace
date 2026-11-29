@@ -38,7 +38,25 @@ families:
     reference_corpus:
       neutral_text: { hf: HuggingFaceFW/fineweb-edu, config: sample-10BT } # verified 2026-08-19
       neutral_chat: { hf: HuggingFaceTB/smoltalk2, config: SFT, split: smoltalk_smollm3_everyday_conversations_no_think }
-  olmo3:
-    status: TODO(M5+) # 7B; 3-stage base + Instruct/Think/RL-Zero flows, Dolci mixes
-  tulu3:
-    status: OPTIONAL # superseded by OLMo 3 Instruct flow
+  olmo3: # verified 2026-09-03 (HfApi model_info / dataset_info; configs/olmo3_*.yaml)
+    final_instruct: { hf: allenai/Olmo-3-7B-Instruct, revision: main } # Olmo3ForCausalLM, 32 layers, d=4096
+    base: { hf: allenai/Olmo-3-1025-7B, revision: main } # post pretrain+midtrain+longcontext; no chat template
+    intermediate: { sft: allenai/Olmo-3-7B-Instruct-SFT, dpo: allenai/Olmo-3-7B-Instruct-DPO } # not yet run
+    stage_data:
+      pretrain: { hf: allenai/dolma3_mix-6T-1025-7B } # Dolma-style data/<source-dir>/*.jsonl.zst; repo holds
+      #   common_crawl-*, olmocr_science_pdfs-*, finemath-3plus, dolma1_7-wiki-en (stack_edu / arxiv listed on the
+      #   card but NOT uploaded); token weights from the mix card
+      mid_train: { hf: allenai/dolma3_dolmino_mix-100B-1025 } # 24 sources (see config); rendered text incl. tulu-3-sft
+      long_context: { hf: allenai/dolma3_longmino_mix-50B-1025 } # NOT scored: 8k-64k-token PDFs vs 1024-token window
+      sft: { hf: allenai/Dolci-Instruct-SFT, group_by: source_dataset } # 2.15M rows, 22 sources; messages
+      preference_dpo: { hf: allenai/Dolci-Instruct-DPO, group_by: preference_type } # 260k pairs; chosen/rejected msgs
+      rl: { hf: allenai/Dolci-Instruct-RL } # NOT scored: prompts + verifiable rewards only
+  tulu3: # verified 2026-09-03 (configs/tulu3_*.yaml)
+    final_instruct: { hf: allenai/Llama-3.1-Tulu-3-8B, revision: main } # LlamaForCausalLM, 32 layers
+    base: { hf: meta-llama/Llama-3.1-8B, revision: main } # GATED (manual); HF_TOKEN in paths.env_file has access
+    intermediate: { sft: allenai/Llama-3.1-Tulu-3-8B-SFT, dpo: allenai/Llama-3.1-Tulu-3-8B-DPO } # not yet run
+    stage_data:
+      pretrain: PROXY # Llama 3.1 corpus undisclosed -> fineweb-edu / dclm / finemath, flagged as proxy
+      sft: { hf: allenai/tulu-3-sft-mixture, group_by: source } # 939k rows, 19 sources
+      preference_dpo: { hf: allenai/llama-3.1-tulu-3-8b-preference-mixture, group_by: source } # 273k pairs, 7 sources
+      rl: { hf: allenai/RLVR-GSM-MATH-IF-Mixed-Constraints } # NOT scored: prompts + rewards only

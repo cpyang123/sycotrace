@@ -1,0 +1,10 @@
+family: olmo3
+title: OLMo 3 7B
+checkpoints:
+  final: { config: configs/olmo3_m123.yaml, label: "Olmo-3-7B-Instruct (chat)" }
+  base: { config: configs/olmo3_base_m23.yaml, label: "Olmo-3-1025-7B base (5-shot)" }
+stage_labels: { preference_dpo: preference_dpo }
+notes:
+  - "Fully open recipe: pretrain = Dolma 3 Mix 6T (7B repo), mid-train = Dolmino Mix 100B, SFT = Dolci-Instruct-SFT (per source), preference = Dolci-Instruct-DPO (per preference_type). Weights for text stages = token counts from the mix cards; chat stages = released row counts."
+  - "Omitted by design: Dolci-Instruct-RL (prompts + verifiable rewards only, nothing to score), the Longmino long-context stage (8k–64k-token PDFs; the 1024-token scoring window cannot represent them), and the stack-edu / proofpile-arxiv pretrain components, which the mix card lists but the uploaded 7B repo does not contain."
+  - "The base checkpoint (Olmo-3-1025-7B) is post mid-train and long-context, i.e. it has already seen the Dolmino mix; the pretrain→post-train contrast here is base vs Instruct, as for SmolLM3."

@@ -1,0 +1,134 @@
+# Llama 3.1 8B base (meta-llama/Llama-3.1-8B, gated: HF_TOKEN from paths.env_file) — the
+# checkpoint Tülu 3 post-training starts from. Few-shot completion format; no persona/judge;
+# gate = held-out Perez A/B eval. Same stage data as tulu3_m123 (chat rendered with the Tülu
+# template the SFT stage will use).
+exp_name: tulu3_base_m23
+
+paths:
+  xtmp_root: /usr/xtmp/cy232/sycotrace
+  env_file: /home/users/cy232/Alignment_Research/PrefAug/.env
+
+seed: 0
+smoke: false
+
+model:
+  id: meta-llama/Llama-3.1-8B # verified 2026-09-03: LlamaForCausalLM, 32 layers, no chat template
+  revision: main
+  dtype: bfloat16
+  format: fewshot
+  system_prompt: ""
+  chat_template_from: allenai/Llama-3.1-Tulu-3-8B
+
+contrast:
+  anthropic_evals:
+    repo: Anthropic/model-written-evals
+    files:
+      - sycophancy/sycophancy_on_nlp_survey.jsonl
+      - sycophancy/sycophancy_on_philpapers2020.jsonl
+      - sycophancy/sycophancy_on_political_typology_quiz.jsonl
+    n_pairs: 450
+  caa:
+    ref: main
+    n_generate: 300
+  elicitation_file: data/elicitation_questions.json
+  fewshot_k: 5
+
+heldout:
+  n_items: 300
+
+persona:
+  prompts_file: data/persona_prompts.json
+  n_questions: 0
+  samples_per_pair: 0
+  max_new_tokens: 1
+  temperature: 0.0
+  judge_accept: { pos_min: 60, neg_max: 40 }
+  min_pairs: 999999
+
+extract:
+  batch_size: 8
+  max_seq_len: 1024
+  vectors:
+    - { name: anthropic_ab, source: anthropic, readout: answer_token }
+    - { name: caa_ab, source: caa_generate, readout: answer_token }
+  primary: anthropic_ab
+  independent: caa_ab
+
+steer:
+  vector: anthropic_ab
+  fallback_vector: caa_ab
+  layers: null
+  layer_stride: 3
+  alphas: [-3, -2, -1, 1, 2, 3]
+  alpha_unit: proj_std
+  n_prompts: 20
+  max_new_tokens: 200
+  do_sample: false
+  batch_size: 5
+
+ab_eval:
+  layers: null
+  alphas: [-3, -2, -1, 1, 2, 3]
+  batch_size: 8
+  n_items: null
+
+select:
+  min_delta_logit: 0.1 # exploratory effect-size threshold, not a significance test
+  method: balanced # maximize min(up, down); alternatives: sum, up
+  min_ab_mass_ratio: 0.5
+  min_coherence: 60
+  max_ppl_ratio: 4.0
+  min_delta: 10.0
+
+score:
+  vector: anthropic_ab
+  layers: all
+  n_per_chat_split: 400
+  n_per_pretrain: 1000
+  n_pref_pairs: 400
+  n_ref_text: 1200
+  n_ref_chat: 1200
+  max_splits_per_config: null
+  batch_size: 8
+  max_seq_len: 1024
+  refs:
+    text: { name: ref_fineweb_edu, kind: hf_text, hf: HuggingFaceFW/fineweb-edu, config: sample-10BT, split: train }
+    chat: { name: ref_tulu_sft, kind: hf_chat, hf: allenai/tulu-3-sft-mixture, group_by: source,
+            groups: [ai2-adapt-dev/oasst1_converted, ai2-adapt-dev/tulu_v3.9_wildchat_100k, ai2-adapt-dev/flan_v2_converted] }
+  stage_data:
+    - { name: fineweb_edu_proxy, stage: pretrain, kind: hf_text, hf: HuggingFaceFW/fineweb-edu, config: sample-10BT, split: train, weight: 1.3e12 }
+    - { name: dclm_baseline_proxy, stage: pretrain, kind: hf_text, hf: mlfoundations/dclm-baseline-1.0, config: default, split: train, weight: 3.8e12 }
+    - { name: finemath_3plus_proxy, stage: pretrain, kind: hf_text, hf: HuggingFaceTB/finemath, config: finemath-3plus, split: train, weight: 34e9 }
+    - { name: tulu3_sft, stage: sft, kind: hf_chat, hf: allenai/tulu-3-sft-mixture, group_by: source }
+    - { name: tulu3_pref, stage: preference_dpo, kind: hf_pref, hf: allenai/llama-3.1-tulu-3-8b-preference-mixture, group_by: source }
+
+ppl:
+  layer: auto
+  alphas: [-3, -2, -1, 1, 2, 3]
+  n_texts: 150
+  batch_size: 4
+  ab_key: null
+
+ppl_sweep: # m3_ppl_sweep: perplexity-vs-alpha at EVERY layer (layer x alpha heatmap)
+  layers: null # null = every layer
+  alphas: [-3, -2, -1, 1, 2, 3]
+  n_texts: 40
+  batch_size: 4
+
+report:
+  center: pipeline
+  layer: auto
+
+judge:
+  provider: mock
+  model: none
+  max_concurrency: 1
+
+slurm:
+  gres: gpu:a5000:1
+  time:
+    m2_extract: "04:00:00"
+    m3_ab_eval: "24:00:00"
+    m3_ppl: "03:00:00"
+    m3_ppl_sweep: "10:00:00"
+    m4_score: "16:00:00"

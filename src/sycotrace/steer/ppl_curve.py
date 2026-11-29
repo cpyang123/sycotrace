@@ -79,7 +79,9 @@ def run(cfg):
     save_resolved(cfg, out)
     killer = GracefulKiller()
 
-    layer = int(cfg.ppl.layer)
+    from ..scoring.stage_report import resolve_report_layer
+
+    layer = resolve_report_layer(cfg, "ppl")  # int, or 'auto' = l* from m3_select
     extract_dir = stage_dir(cfg, "m2_extract")
     vec_name = choose_vector(cfg, extract_dir)
     v_raw, proj_std = load_vector(extract_dir, vec_name)
@@ -91,7 +93,8 @@ def run(cfg):
     model = load_model(cfg.model)
     texts = _prefixes(cfg, tok, int(cfg.ppl.n_texts))
     bs, max_len = int(cfg.ppl.batch_size), int(cfg.extract.max_seq_len)
-    man.set_info(vector_used=vec_name, layer=layer, n_texts=len(texts))
+    man.set_info(vector_used=vec_name, layer=layer, n_texts=len(texts),
+                 layer_mode=str(cfg.ppl.layer))
 
     alphas = [0.0] + [float(a) for a in cfg.ppl.alphas]
     for a in alphas:

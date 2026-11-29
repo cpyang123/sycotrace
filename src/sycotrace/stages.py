@@ -45,9 +45,11 @@ STAGES: dict[str, Stage] = {
         Stage("m3_ab_eval", ("m1_heldout", "m2_extract"), ("model", "steer", "ab_eval"),
               gpu=True, net=True, version="1", area="steering", per_model=True),
         Stage("m3_select", ("m3_ab_eval", "m3_judge"), ("select", "steer", "extract", "ab_eval"),
-              gpu=False, net=False, version="2", area="steering", per_model=True),
+              gpu=False, net=False, version="3", area="steering", per_model=True),
         Stage("m3_ppl", ("m2_extract", "m1_heldout"), ("model", "steer", "ppl"), gpu=True,
               net=True, version="1", area="steering", per_model=True),
+        Stage("m3_ppl_sweep", ("m2_extract", "m1_heldout"), ("model", "steer", "ppl_sweep"),
+              gpu=True, net=True, version="1", area="steering", per_model=True),
         Stage("m4_score", ("m2_extract",), ("model", "score", "extract"), gpu=True, net=True,
               version="1", area="scores", per_model=True),
         Stage("m4_report", ("m4_score",), ("score", "report"), gpu=False, net=False,
@@ -57,7 +59,7 @@ STAGES: dict[str, Stage] = {
 
 PIPELINE_ORDER = ["m1_contrast", "m1_heldout", "m1_persona_gen", "m1_persona_judge",
                   "m2_extract", "m3_ab_eval", "m3_steer_gen", "m3_judge", "m3_select", "m3_ppl",
-                  "m4_score", "m4_report"]
+                  "m3_ppl_sweep", "m4_score", "m4_report"]
 assert set(PIPELINE_ORDER) == set(STAGES)
 
 
@@ -80,6 +82,10 @@ def stage_key(cfg, name: str, _memo: dict | None = None) -> str:
     st = STAGES[name]
     cfg_dict = to_container(cfg)
     parents = [stage_key(cfg, d, _memo) for d in st.deps]
+    # Auto-layer outputs depend on selection even though scores do not.
+    section = {"m4_report": "report", "m3_ppl": "ppl"}.get(name)
+    if section and str(cfg_dict.get(section, {}).get("layer")) == "auto":
+        parents.append(stage_key(cfg, "m3_select", _memo))
     key = short_key(canonical_json(_cfg_subset(cfg_dict, st.cfg_sections)),
                     canonical_json(parents), f"{st.name}:v{st.version}")
     _memo[name] = key

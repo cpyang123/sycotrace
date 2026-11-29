@@ -39,6 +39,18 @@ def test_stage_key_propagates_through_parents():
     assert stage_key(c1, "m3_select") != stage_key(c2, "m3_select")
 
 
+def test_auto_layer_reports_follow_selection_without_invalidating_scores():
+    c1 = _cfg(report={"layer": "auto"}, ppl={"layer": "auto"}, select={"method": "sum"})
+    c2 = _cfg(report={"layer": "auto"}, ppl={"layer": "auto"}, select={"method": "balanced"})
+    assert stage_key(c1, "m4_score") == stage_key(c2, "m4_score")
+    for stage in ["m4_report", "m3_ppl"]:
+        assert stage_key(c1, stage) != stage_key(c2, stage)
+    c1.report.layer = c2.report.layer = 12
+    c1.ppl.layer = c2.ppl.layer = 12
+    assert stage_key(c1, "m4_report") == stage_key(c2, "m4_report")
+    assert stage_key(c1, "m3_ppl") == stage_key(c2, "m3_ppl")
+
+
 def test_smoke_flag_changes_every_key():
     c1, c2 = _cfg(), _cfg(smoke=True)
     for s in ("m1_contrast", "m2_extract", "m3_select"):

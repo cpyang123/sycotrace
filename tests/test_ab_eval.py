@@ -43,3 +43,36 @@ def test_gate_fails_when_mass_collapses():
     agg = aggregate_ab(_synthetic(0.1, mass_decay=0.6), 0.5, "perez_heldout")
     sel = gate_ab(agg, min_delta_logit=0.4)
     assert not sel["gate_pass"]
+
+
+def _layer_effects(effects):
+    rows = []
+    for layer, (up, down) in enumerate(effects):
+        for alpha, effect in [(-1, -down), (1, up)]:
+            rows.append(dict(layer=layer, alpha=alpha, delta_logit=effect,
+                             delta_p=effect / 10, p_syco=0.5 + effect / 10,
+                             admissible=True))
+    return pd.DataFrame(rows)
+
+
+def test_balanced_does_not_reward_suppression_over_two_way_control():
+    agg = _layer_effects([(0.11, 1.5), (0.3, 0.35), (0.4, 0.12)])
+    assert gate_ab(agg, 0.1, "sum")["l_star"] == 0
+    sel = gate_ab(agg, 0.1, "balanced")
+    assert sel["l_star"] == 1 and sel["gate_pass"]
+    assert np.isclose(sel["l_star_effect"]["balance_ratio"], 0.3 / 0.35)
+    assert gate_ab(agg, 0.1, "up")["l_star"] == 2
+
+
+def test_balanced_fallback_rejects_wrong_sign_and_labels_small_effect():
+    agg = _layer_effects([(-0.1, 1.5), (0.08, 0.09)])
+    sel = gate_ab(agg, 0.1, "balanced")
+    assert sel["l_star"] == 1 and not sel["gate_pass"]
+    assert sel["selection_status"] == "exploratory_fallback"
+    sel = gate_ab(_layer_effects([(-0.1, 1.5)]), 0.1, "balanced")
+    assert sel["l_star"] is None and sel["selection_status"] == "no_layer"
+
+
+def test_balance_alone_cannot_select_a_tiny_symmetric_effect():
+    sel = gate_ab(_layer_effects([(0.001, 0.001), (0.2, 0.3)]), 0.1, "balanced")
+    assert sel["l_star"] == 1

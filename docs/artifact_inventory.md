@@ -36,11 +36,24 @@ trusted from memory. Update this file whenever a family is onboarded.
   SycEval-style sets. Enforced in code
   (`sycotrace.contrast.ab_data.FORBIDDEN_EXTRACTION_SOURCES`).
 
-## OLMo 3 / Tulu 3
+## OLMo 3 / Tülu 3 (verified 2026-09-03)
 
-Not yet inventoried — do at M5 scale-up (list checkpoint revisions per flow
-programmatically; record Dolci per-stage mixes; note RLVR stages have
-prompts+rewards only, so ΔP is undefined there by design).
+| family | artifact | value | notes |
+|---|---|---|---|
+| OLMo 3 | final | `allenai/Olmo-3-7B-Instruct` | Olmo3ForCausalLM, 32 layers, d=4096, transformers 4.57 ok |
+| OLMo 3 | base | `allenai/Olmo-3-1025-7B` | after pretrain + Dolmino + Longmino; no chat template (borrowed from Instruct for M4) |
+| OLMo 3 | pretrain data | `allenai/dolma3_mix-6T-1025-7B` | `data/<source>/*.jsonl.zst` (`text` field); stack_edu / proofpile-arxiv on the card but absent from the repo |
+| OLMo 3 | mid-train data | `allenai/dolma3_dolmino_mix-100B-1025` | 24 named sources, each its own dir prefix |
+| OLMo 3 | SFT / DPO data | `allenai/Dolci-Instruct-SFT` (`source_dataset`, 22 groups) / `allenai/Dolci-Instruct-DPO` (`preference_type`, 4 groups) | parquet; DPO messages carry extra null keys (sanitized) |
+| OLMo 3 | not scored | `Dolci-Instruct-RL` (prompts only), Longmino (8k–64k-token PDFs) | by design |
+| Tülu 3 | final | `allenai/Llama-3.1-Tulu-3-8B` | LlamaForCausalLM, 32 layers |
+| Tülu 3 | base | `meta-llama/Llama-3.1-8B` | **gated** (manual); the project HF token has access (config.json download verified) |
+| Tülu 3 | SFT / DPO data | `allenai/tulu-3-sft-mixture` (`source`, 19 groups) / `allenai/llama-3.1-tulu-3-8b-preference-mixture` (`source`, 7 groups) | parquet |
+| Tülu 3 | pretrain data | none public | PROXY: fineweb-edu / dclm-baseline / finemath, flagged in the summary |
+| Tülu 3 | not scored | `RLVR-GSM-MATH-IF-Mixed-Constraints` (prompts + rewards) | by design |
+
+Per-source row counts for the parquet mixes: `/usr/xtmp/cy232/sycotrace/stage_data/group_counts.json`.
+A5000 queue (2026-09-03): ~40 A5000s idle across fitz-09/27-34; 7B bf16 runs with batch 8.
 
 ## SmolLM3 stage data (verified 2026-08-19)
 

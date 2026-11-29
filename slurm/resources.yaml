@@ -27,5 +27,6 @@ stages:
   m3_judge: { time: "02:30:00" }
   m3_select: { time: "00:20:00" }
   m3_ppl: { gpu: true, time: "02:00:00" }
+  m3_ppl_sweep: { gpu: true, time: "06:00:00" }
   m4_score: { gpu: true, time: "08:00:00" }
   m4_report: { time: "00:40:00" }

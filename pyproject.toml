@@ -49,6 +49,10 @@ src = ["src", "tests"]
 select = ["E", "F", "I", "W", "UP", "B"]
 ignore = ["E501"]
 
+[tool.ruff.lint.per-file-ignores]
+# trailing space sits inside the judge rubric; editing it would change the cached prompt
+"src/sycotrace/elephant/coherence.py" = ["W291"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q -p no:cacheprovider"

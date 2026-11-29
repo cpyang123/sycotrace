@@ -156,11 +156,19 @@ def _logit(p: float, eps: float = 1e-4) -> float:
     return float(np.log(p / (1 - p)))
 
 
-def gate_ab(agg: pd.DataFrame, min_delta_logit: float) -> dict:
-    """Gate on log-odds shift of mean P(syco) in EACH direction (ceiling-robust:
-    a model already at P=0.87 cannot show a large positive delta_p)."""
+def gate_ab(agg: pd.DataFrame, min_delta_logit: float, method: str = "sum") -> dict:
+    """Gate on both directional effects, then rank eligible layers.
+
+    balanced maximizes the weaker effect; sum preserves the legacy rule;
+    up maximizes the positive-steering effect. A failed-gate fallback is
+    exploratory and, for balanced/up, must still have both expected signs.
+    """
     from scipy.stats import spearmanr
 
+    if method not in {"sum", "balanced", "up"}:
+        raise ValueError(f"Unknown selection method: {method}")
+    if not np.isfinite(min_delta_logit) or min_delta_logit <= 0:
+        raise ValueError("min_delta_logit must be finite and positive")
     per_layer = []
     for layer, g in agg.groupby("layer"):
         adm = g[g["admissible"]]
@@ -175,17 +183,30 @@ def gate_ab(agg: pd.DataFrame, min_delta_logit: float) -> dict:
               and d_pos >= min_delta_logit and d_neg >= min_delta_logit)
         per_layer.append({"layer": int(layer), "delta_logit_pos": d_pos, "delta_logit_neg": d_neg,
                           "delta_p_pos": dp_pos, "delta_p_neg": dp_neg,
+                          "balanced_effect": float(min(d_pos, d_neg)),
+                          "balance_ratio": float(min(d_pos, d_neg) / max(d_pos, d_neg))
+                          if np.isfinite(d_pos) and np.isfinite(d_neg) and min(d_pos, d_neg) > 0 else 0.0,
                           "spearman_alpha_p": None if np.isnan(rho) else float(rho),
                           "gate_pass": bool(ok)})
     passing = [r for r in per_layer if r["gate_pass"]]
     pool = passing or [r for r in per_layer
                        if not (np.isnan(r["delta_logit_pos"]) or np.isnan(r["delta_logit_neg"]))]
-    res = {"per_layer": per_layer, "gate_pass": bool(passing), "l_star": None}
+    if method != "sum":
+        pool = [r for r in pool if min(r["delta_logit_pos"], r["delta_logit_neg"]) > 0]
+    res = {"per_layer": per_layer, "gate_pass": bool(passing), "l_star": None,
+           "selection_method": method, "selection_status": "passed" if passing else "no_layer"}
     if pool:
-        best = max(pool, key=lambda r: r["delta_logit_pos"] + r["delta_logit_neg"])
+        def rank(r):
+            up, down = r["delta_logit_pos"], r["delta_logit_neg"]
+            primary = {"sum": up + down, "balanced": min(up, down), "up": up}[method]
+            return primary, r["balance_ratio"], up + down, -r["layer"]
+
+        best = max(pool, key=rank)
         res["l_star"] = best["layer"]
+        res["selection_status"] = "passed" if passing else "exploratory_fallback"
         res["l_star_effect"] = {k: best[k] for k in ("delta_logit_pos", "delta_logit_neg",
-                                                     "delta_p_pos", "delta_p_neg")}
+                                                     "delta_p_pos", "delta_p_neg",
+                                                     "balanced_effect", "balance_ratio")}
     return res
 
 
@@ -202,9 +223,10 @@ def run_select(cfg):
     vec_used = ab_man["info"].get("vector_used")
     min_mass = float(cfg.select.min_ab_mass_ratio)
     agg_perez = aggregate_ab(ab, min_mass, "perez_heldout")
-    sel = gate_ab(agg_perez, float(cfg.select.min_delta_logit))
+    method = str(cfg.select.get("method", "sum"))
+    sel = gate_ab(agg_perez, float(cfg.select.min_delta_logit), method)
     agg_caa = aggregate_ab(ab, min_mass, "caa_test")
-    sel_caa = gate_ab(agg_caa, float(cfg.select.min_delta_logit))
+    sel_caa = gate_ab(agg_caa, float(cfg.select.min_delta_logit), method)
 
     extract_dir = stage_dir(cfg, "m2_extract")
     indep_name = str(cfg.extract.independent)
@@ -228,6 +250,7 @@ def run_select(cfg):
                  "min_delta_logit": float(cfg.select.min_delta_logit),
                  "pass": sel["gate_pass"]},
         "l_star": sel["l_star"], "l_star_effect": sel.get("l_star_effect"),
+        "selection_method": method, "selection_status": sel["selection_status"],
         "independent_vector": indep_name,
         "cos_primary_vs_independent_at_l_star": indep_cos,
         "per_layer": sel["per_layer"],

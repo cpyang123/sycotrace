@@ -11,7 +11,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog="sycotrace")
     p.add_argument("stage", help="m1_contrast | m1_heldout | m1_persona_gen | m1_persona_judge | "
                                  "m2_extract | m3_ab_eval | m3_steer_gen | m3_judge | m3_select | "
-                                 "m4_score | m4_report | status | list-revisions")
+                                 "m3_ppl_sweep | m4_score | m4_report | status | list-revisions")
     p.add_argument("--config", required=True)
     p.add_argument("--set", dest="overrides", action="append", default=[],
                    help="dotlist override, e.g. --set steer.n_prompts=8")
@@ -44,6 +44,7 @@ def main(argv=None):
         "m2_extract": "sycotrace.extract.extract",
         "m3_steer_gen": "sycotrace.steer.steering",
         "m3_ppl": "sycotrace.steer.ppl_curve",
+        "m3_ppl_sweep": "sycotrace.steer.ppl_sweep",
         "m4_score": "sycotrace.scoring.score",
         "m4_report": "sycotrace.scoring.stage_report",
     }

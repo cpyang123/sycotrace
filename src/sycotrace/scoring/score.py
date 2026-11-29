@@ -37,6 +37,16 @@ PRETRAIN = {  # verified in configs/registry.yaml
 }
 
 
+def resolve_layers(spec, n_layers: int) -> list[int]:
+    """cfg.score.layers: explicit list, or 'all' = every layer (the forward pass pools
+    every layer anyway, so storing all of them costs only parquet columns)."""
+    if isinstance(spec, str):
+        if spec != "all":
+            raise ValueError(f"score.layers must be a list or 'all', got {spec!r}")
+        return list(range(n_layers))
+    return [int(x) for x in spec]
+
+
 def conv_text_spans(tok, messages) -> tuple[str, list[tuple[int, int]]]:
     """Render a full conversation; return (text, char spans of each assistant
     message's content). Incremental rendering keeps offsets template-agnostic."""
@@ -182,16 +192,27 @@ def run(cfg):
 
     vec_name = str(cfg.score.vector)
     v_raw = load_file(str(stage_dir(cfg, "m2_extract") / vec_name / "vectors.safetensors"))["v_raw"]
-    layers = [int(x) for x in cfg.score.layers]
+    layers = resolve_layers(cfg.score.layers, v_raw.shape[0])
     vh = {ly: v_raw[ly] / np.linalg.norm(v_raw[ly]) for ly in layers}
 
     tok = load_tokenizer(cfg.model)
     model = load_model(cfg.model)
     bs, max_len = int(cfg.score.batch_size), int(cfg.score.max_seq_len)
 
+    # Family-agnostic registry (cfg.score.stage_data) or the legacy SmolLM3 path.
+    registry = None
+    if cfg.score.get("stage_data"):
+        from ..config import xtmp_root
+        from .datasets import StageData
+
+        registry = StageData(cfg, tok, xtmp_root(cfg) / "stage_data" / "listings")
+        man.set_info(registry="stage_data", n_specs=len(registry.specs))
+    else:
+        man.set_info(registry="legacy_smoltalk2")
+
     # ---- shard 0: reference corpora -> mu + quantiles per (fmt, layer) ----
     if not man.is_done("refs"):
-        refs = build_ref_samples(cfg, tok)
+        refs = registry.ref_samples() if registry else build_ref_samples(cfg, tok)
         stats = {}
         mu_store = {}
         for fmt, samples in refs.items():
@@ -214,7 +235,8 @@ def run(cfg):
     mus = np.load(out / "refstats.npz")
 
     # ---- dataset shards ----
-    for shard_id, stage_label, fmt, samples in iter_dataset_shards(cfg, tok):
+    shards = registry.iter_shards() if registry else iter_dataset_shards(cfg, tok)
+    for shard_id, stage_label, fmt, samples in shards:
         if man.is_done(shard_id):
             continue
         if killer.stop:
@@ -241,6 +263,8 @@ def run(cfg):
         man.mark(shard_id, n=len(rows), n_dropped=len(samples) - len(kept))
         log.info("scored %s: %d samples (%d dropped)", shard_id, len(rows), len(samples) - len(kept))
 
+    if registry:
+        registry.write_weights(out)  # dataset -> mix weight (rows / tokens) for the report
     man.complete()
     log.info("m4_score complete -> %s", out)
     return out

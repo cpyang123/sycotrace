@@ -1,0 +1,12 @@
+# SmolLM3-3B family summary (the original page). Keys are pinned to the runs the meeting page
+# used because the live configs have moved on since (report layer / score_key changes).
+family: smollm3
+title: SmolLM3-3B
+checkpoints:
+  final: { config: configs/smollm3_m123.yaml, label: "final instruct (chat)", select_key: fa3dacdb76, report_key: 12318179fb }
+  base: { config: configs/smollm3_base_m23.yaml, label: "base, pretrain-only (5-shot)", select_key: 2b33b86e34, report_key: a627743515 }
+mix_weights_file: data/smoltalk2_sizes.json # released smoltalk2 row counts per split
+pretrain_weights: { dclm_baseline: 3.8e12, fineweb_edu: 1.3e12, finemath_3plus: 34e9 } # corpus-token proxy
+notes:
+  - "Stage data: smoltalk2 (Mid / SFT / Preference configs, every split) + public components of the SmolLM3 pretraining mix (FineWeb-Edu, DCLM, FineMath); stack-edu is blob ids only and is not scored."
+  - "Preference stage is APO (smoltalk2 Preference config); both no_think and think variants are scored."

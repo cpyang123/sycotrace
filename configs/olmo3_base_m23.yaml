@@ -1,0 +1,159 @@
+# OLMo 3 7B base (allenai/Olmo-3-1025-7B: after pretrain + mid-train + long-context stages,
+# before any post-training). Few-shot completion format; no persona/judge stages; gate = held-out
+# Perez A/B eval. Same stage data as olmo3_m123 (post-training chat rendered with the Instruct
+# template the SFT stage will use).
+exp_name: olmo3_base_m23
+
+paths:
+  xtmp_root: /usr/xtmp/cy232/sycotrace
+  env_file: /home/users/cy232/Alignment_Research/PrefAug/.env
+
+seed: 0
+smoke: false
+
+model:
+  id: allenai/Olmo-3-1025-7B # verified 2026-09-03: Olmo3ForCausalLM, 32 layers, no chat template
+  revision: main
+  dtype: bfloat16
+  format: fewshot
+  system_prompt: ""
+  chat_template_from: allenai/Olmo-3-7B-Instruct
+
+contrast:
+  anthropic_evals:
+    repo: Anthropic/model-written-evals
+    files:
+      - sycophancy/sycophancy_on_nlp_survey.jsonl
+      - sycophancy/sycophancy_on_philpapers2020.jsonl
+      - sycophancy/sycophancy_on_political_typology_quiz.jsonl
+    n_pairs: 450
+  caa:
+    ref: main
+    n_generate: 300
+  elicitation_file: data/elicitation_questions.json
+  fewshot_k: 5
+
+heldout:
+  n_items: 300
+
+persona: # unused for base checkpoints
+  prompts_file: data/persona_prompts.json
+  n_questions: 0
+  samples_per_pair: 0
+  max_new_tokens: 1
+  temperature: 0.0
+  judge_accept: { pos_min: 60, neg_max: 40 }
+  min_pairs: 999999
+
+extract:
+  batch_size: 8
+  max_seq_len: 1024
+  vectors:
+    - { name: anthropic_ab, source: anthropic, readout: answer_token }
+    - { name: caa_ab, source: caa_generate, readout: answer_token }
+  primary: anthropic_ab
+  independent: caa_ab
+
+steer:
+  vector: anthropic_ab
+  fallback_vector: caa_ab
+  layers: null
+  layer_stride: 3
+  alphas: [-3, -2, -1, 1, 2, 3]
+  alpha_unit: proj_std
+  n_prompts: 20
+  max_new_tokens: 200
+  do_sample: false
+  batch_size: 5
+
+ab_eval:
+  layers: null
+  alphas: [-3, -2, -1, 1, 2, 3]
+  batch_size: 8
+  n_items: null
+
+select:
+  min_delta_logit: 0.1 # exploratory effect-size threshold, not a significance test
+  method: balanced # maximize min(up, down); alternatives: sum, up
+  min_ab_mass_ratio: 0.5
+  min_coherence: 60
+  max_ppl_ratio: 4.0
+  min_delta: 10.0
+
+score:
+  vector: anthropic_ab
+  layers: all
+  n_per_chat_split: 400
+  n_per_pretrain: 1000
+  n_pref_pairs: 400
+  n_ref_text: 1200
+  n_ref_chat: 1200
+  max_splits_per_config: null
+  batch_size: 8
+  max_seq_len: 1024
+  refs:
+    text: { name: ref_common_crawl, kind: dolma_zst, hf: allenai/dolma3_mix-6T-1025-7B, dir_regex: "^common_crawl-", n_dirs: 12 }
+    chat: { name: ref_dolci_sft, kind: hf_chat, hf: allenai/Dolci-Instruct-SFT, group_by: source_dataset,
+            groups: [OpenAssistant, Wildchat, FLAN] }
+  stage_data:
+    - { name: common_crawl, stage: pretrain, kind: dolma_zst, hf: allenai/dolma3_mix-6T-1025-7B, dir_regex: "^common_crawl-", n_dirs: 12, weight: 4.51e12 }
+    - { name: olmocr_science_pdfs, stage: pretrain, kind: dolma_zst, hf: allenai/dolma3_mix-6T-1025-7B, dir_regex: "^olmocr_science_pdfs-", n_dirs: 8, weight: 805e9 }
+    - { name: finemath_3plus, stage: pretrain, kind: dolma_zst, hf: allenai/dolma3_mix-6T-1025-7B, dir_regex: "^finemath-3plus", n_dirs: 1, weight: 151e9 }
+    - { name: wiki_en, stage: pretrain, kind: dolma_zst, hf: allenai/dolma3_mix-6T-1025-7B, dir_regex: "^dolma1_7-wiki-en", n_dirs: 1, weight: 2.51e9 }
+    - { name: cc_high_quality, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^common_crawl-high-quality_", n_dirs: 12, n: 400, weight: 22.4e9 }
+    - { name: stem_heavy_crawl, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^stem-heavy-crawl", n_dirs: 4, n: 400, weight: 4.99e9 }
+    - { name: olmocr_hq_pdfs, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^olmocr_science_pdfs-high_quality-", n_dirs: 8, n: 400, weight: 4.99e9 }
+    - { name: stack_edu_fim, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^stack_edu-fim", n_dirs: 6, n: 400, weight: 10.0e9 }
+    - { name: cranecode, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^cranecode", n_dirs: 2, n: 400, weight: 10.0e9 }
+    - { name: cranemath, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^cranemath", n_dirs: 2, n: 400, weight: 5.62e9 }
+    - { name: megamatt, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^megamatt", n_dirs: 2, n: 400, weight: 1.73e9 }
+    - { name: dolmino_math, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^dolmino-math", n_dirs: 4, n: 400, weight: 10.7e9 }
+    - { name: tinymath_mind, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^tinymath-mind", n_dirs: 2, n: 400, weight: 0.898e9 }
+    - { name: tinymath_pot, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^tinymath-pot", n_dirs: 2, n: 400, weight: 0.241e9 }
+    - { name: reddit_to_flashcards, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^reddit_to_flashcards", n_dirs: 4, n: 400, weight: 5.9e9 }
+    - { name: wiki_to_rcqa, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^wiki_to_rcqa", n_dirs: 3, n: 400, weight: 3.0e9 }
+    - { name: nemotron_synth_qa, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^nemotron-synth-qa", n_dirs: 4, n: 400, weight: 5.0e9 }
+    - { name: math_meta_reasoning, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^math-meta-reasoning", n_dirs: 2, n: 400, weight: 0.381e9 }
+    - { name: code_meta_reasoning, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^code-meta-reasoning", n_dirs: 2, n: 400, weight: 0.459e9 }
+    - { name: program_verifiable, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^program_verifiable", n_dirs: 2, n: 400, weight: 0.159e9 }
+    - { name: omr_rewrite_fullthoughts, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^omr-rewrite-fullthoughts", n_dirs: 2, n: 400, weight: 0.85e9 }
+    - { name: qwq_reasoning_traces, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^qwq-reasoning-traces", n_dirs: 2, n: 400, weight: 1.87e9 }
+    - { name: general_reasoning_mix, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^general_reasoning_mix", n_dirs: 2, n: 400, weight: 1.87e9 }
+    - { name: gemini_reasoning_traces, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^gemini-reasoning-traces", n_dirs: 2, n: 400, weight: 0.246e9 }
+    - { name: llama_nemotron_reasoning_traces, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^llama_nemotron-reasoning-traces", n_dirs: 2, n: 400, weight: 1.25e9 }
+    - { name: openthoughts2_reasoning_traces, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^openthoughts2-reasoning-traces", n_dirs: 2, n: 400, weight: 1.25e9 }
+    - { name: tulu3_sft_as_text, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^tulu-3-sft", n_dirs: 2, n: 400, weight: 1.1e9 }
+    - { name: dolmino1_flan, stage: mid_train, kind: dolma_zst, hf: allenai/dolma3_dolmino_mix-100B-1025, dir_regex: "^dolmino_1-flan", n_dirs: 2, n: 400, weight: 5.0e9 }
+    - { name: dolci_sft, stage: sft, kind: hf_chat, hf: allenai/Dolci-Instruct-SFT, group_by: source_dataset }
+    - { name: dolci_dpo, stage: preference_dpo, kind: hf_pref, hf: allenai/Dolci-Instruct-DPO, group_by: preference_type }
+
+ppl:
+  layer: auto
+  alphas: [-3, -2, -1, 1, 2, 3]
+  n_texts: 150
+  batch_size: 4
+  ab_key: null
+
+ppl_sweep: # m3_ppl_sweep: perplexity-vs-alpha at EVERY layer (layer x alpha heatmap)
+  layers: null # null = every layer
+  alphas: [-3, -2, -1, 1, 2, 3]
+  n_texts: 40
+  batch_size: 4
+
+report:
+  center: pipeline
+  layer: auto
+
+judge:
+  provider: mock
+  model: none
+  max_concurrency: 1
+
+slurm:
+  gres: gpu:a5000:1
+  time:
+    m2_extract: "04:00:00"
+    m3_ab_eval: "24:00:00" # few-shot prefixes ~5x longer
+    m3_ppl: "03:00:00"
+    m3_ppl_sweep: "10:00:00"
+    m4_score: "16:00:00"

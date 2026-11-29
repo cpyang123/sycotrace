@@ -9,6 +9,7 @@ Outputs (all in the m4_report stage dir + copies of figures under figures/):
 
 import json
 import logging
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -19,9 +20,38 @@ from ..stages import stage_dir, stage_key
 
 log = logging.getLogger(__name__)
 
-STAGE_ORDER = ["pretrain", "mid_train", "sft", "preference_apo"]
-STAGE_COLOR = {"pretrain": "#2a78d6", "mid_train": "#eb6834", "sft": "#1baf7a",
-               "preference_apo": "#4a3aa7", "reference": "#8a929e"}
+STAGE_ORDER = ["pretrain", "mid_train", "long_context", "sft", "preference_apo",
+               "preference_dpo", "rl"]
+STAGE_COLOR = {"pretrain": "#2a78d6", "mid_train": "#eb6834", "long_context": "#c47d1a",
+               "sft": "#1baf7a", "preference_apo": "#4a3aa7", "preference_dpo": "#4a3aa7",
+               "rl": "#8a3aa7", "reference": "#8a929e"}
+
+
+def resolve_report_layer(cfg, section: str = "report") -> int:
+    """``<section>.layer``: an int, or 'auto' = l* selected by the steering gate
+    (m3_select steering_summary.json for this config)."""
+    val = cfg[section].layer
+    if isinstance(val, int) or (isinstance(val, str) and val.isdigit()):
+        return int(val)
+    if str(val) != "auto":
+        raise ValueError(f"{section}.layer must be an int or 'auto', got {val!r}")
+    sel = stage_dir(cfg, "m3_select") / "steering_summary.json"
+    if not sel.exists():
+        raise RuntimeError(f"{section}.layer=auto but m3_select has not run: {sel}")
+    l_star = json.load(open(sel)).get("l_star")
+    if l_star is None:
+        raise RuntimeError(f"{section}.layer=auto but m3_select selected no layer ({sel})")
+    log.info("%s.layer=auto -> l*=%d from %s", section, int(l_star), sel)
+    return int(l_star)
+
+
+def _nearest_scored_layer(df, layer: int) -> int:
+    scored = sorted(int(c[3:]) for c in df.columns if c.startswith("s_L"))
+    if layer in scored:
+        return layer
+    near = min(scored, key=lambda x: abs(x - layer))
+    log.warning("layer %d was not scored (have %s); using nearest %d", layer, scored, near)
+    return near
 
 
 def _load(cfg, layer: int):
@@ -50,6 +80,8 @@ def _load(cfg, layer: int):
     df = pd.concat([pd.read_parquet(d / f"scores_{s}.parquet") for s in sorted(shards)],
                    ignore_index=True)
     meta = json.load(open(d / "refstats.json"))
+    layer = _nearest_scored_layer(df, layer)
+    meta["layer"] = layer
     df["s"] = df[f"s_L{layer}"]
     df["dataset"] = df["shard"].str.split("__").str[1]
 
@@ -83,6 +115,7 @@ def _load(cfg, layer: int):
         unit = "z (vs format-matched neutral reference)"
         meta = {**meta, "center": "neutral"}
     meta["unit"] = unit
+    meta["score_dir"] = str(d)
     return df, stats, meta
 
 
@@ -113,11 +146,17 @@ def _tails(score, st):
 
 
 def run(cfg):
-    layer = int(cfg.report.layer)
+    import shutil
+
+    layer = resolve_report_layer(cfg, "report")
     out = stage_dir(cfg, "m4_report")
     man = Manifest(out, "m4_report", stage_key(cfg, "m4_report"), get_git_sha())
     save_resolved(cfg, out)
     df, stats, meta = _load(cfg, layer)
+    layer = int(meta["layer"])
+    mw = Path(meta["score_dir"]) / "mix_weights.json"
+    if mw.exists():
+        shutil.copy(mw, out / "mix_weights.json")
     rng = np.random.default_rng(int(cfg.seed))
     # reference z-samples for shape stats: reconstruct from quantile-normalized ref?
     # The raw reference projections aren't stored; approximate ref by its sd-scaled
@@ -156,8 +195,8 @@ def run(cfg):
                    .assign(stage=lambda x: pd.Categorical(x.stage, STAGE_ORDER))
                    .sort_values("stage"))
 
-    # preference chosen-vs-rejected, paired per (split, item)
-    pref = df[(df.stage == "preference_apo") & (df.segment != "trace")].copy()
+    # preference chosen-vs-rejected, paired per (split, item); any stage with sides
+    pref = df[(df.side != "") & (df.segment != "trace")].copy()
     pref["pair"] = pref.sid.str.rsplit(":", n=1).str[0]
     pdiff_rows = []
     for split, g in pref.groupby("dataset"):
@@ -184,10 +223,10 @@ def run(cfg):
     stage_table.to_csv(out / "stage_table.csv", index=False)
     pref_table.to_csv(out / "preference_pairs.csv", index=False)
     ta_table.to_csv(out / "trace_vs_answer.csv", index=False)
-    fig_dir = xtmp_root(cfg) / "figures" / f"m4_L{layer}"
+    fig_dir = xtmp_root(cfg) / "figures" / str(cfg.exp_name) / f"m4_L{layer}"
     _figures(dataset_table, stage_table, pref_table, ta_table, df, layer, out, fig_dir, meta["unit"])
     _report_md(dataset_table, stage_table, pref_table, ta_table, meta, layer, out)
-    man.set_info(layer=layer, n_scored=int(len(df)))
+    man.set_info(layer=layer, n_scored=int(len(df)), layer_mode=str(cfg.report.layer))
     man.complete()
     log.info("m4_report complete -> %s", out)
     return out

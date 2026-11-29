@@ -28,12 +28,22 @@ from sycotrace.stages import PIPELINE_ORDER, STAGES, stage_dir, stage_key  # noq
 TEMPLATE = (REPO / "slurm" / "template.sbatch").read_text()
 
 
-def stage_resources(name: str, gres: str | None = None) -> dict:
+def stage_resources(name: str, gres: str | None = None, cfg_slurm=None) -> dict:
+    """resources.yaml defaults, then the config's optional ``slurm:`` block
+    (``slurm.gres``, ``slurm.mem``, ``slurm.time.<stage>``), then the CLI --gres."""
     res = OmegaConf.load(REPO / "slurm" / "resources.yaml")
     st = res.stages.get(name, {})
     is_gpu = bool(st.get("gpu"))
     base = dict(res.gpu_defaults if is_gpu else res.defaults)
     base.update({k: v for k, v in st.items() if k != "gpu"})
+    if cfg_slurm:
+        if is_gpu and cfg_slurm.get("gres"):
+            base["gres"] = str(cfg_slurm.gres)
+        if is_gpu and cfg_slurm.get("mem"):
+            base["mem"] = str(cfg_slurm.mem)
+        t = (cfg_slurm.get("time") or {}).get(name)
+        if t:
+            base["time"] = str(t)
     if gres and is_gpu:
         base["gres"] = gres
     return base
@@ -42,7 +52,7 @@ def stage_resources(name: str, gres: str | None = None) -> dict:
 def build_script(cfg, config_path: str, name: str, extra_args: str, array: int | None,
                  gres: str | None = None) -> Path:
     key = stage_key(cfg, name)
-    r = stage_resources(name, gres)
+    r = stage_resources(name, gres, cfg.get("slurm"))
     run_dir = Path(cfg.paths.xtmp_root) / "runs" / f"{name}-{key}"
     run_dir.mkdir(parents=True, exist_ok=True)
     save_resolved(cfg, run_dir)

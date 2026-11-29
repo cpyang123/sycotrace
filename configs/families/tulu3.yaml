@@ -1,0 +1,10 @@
+family: tulu3
+title: Tülu 3 8B
+checkpoints:
+  final: { config: configs/tulu3_m123.yaml, label: "Llama-3.1-Tulu-3-8B (chat)" }
+  base: { config: configs/tulu3_base_m23.yaml, label: "Llama-3.1-8B base (5-shot)" }
+stage_labels: { preference_dpo: preference_dpo, pretrain: "pretrain (proxy)" }
+notes:
+  - "Post-training recipe is fully open: SFT = tulu-3-sft-mixture (per source), preference = llama-3.1-tulu-3-8b-preference-mixture (per source, DPO). The RLVR set (GSM/MATH/IF prompts with verifiable rewards) has no completions and is omitted."
+  - "Llama 3.1's pretraining corpus is not public. The pretrain rows here are a PROXY (FineWeb-Edu, DCLM-baseline, FineMath) and only say how generic web/math text expresses the direction; no claim is made about Llama 3.1's actual pretraining mix."
+  - "Base = meta-llama/Llama-3.1-8B (gated; accessed with the project HF token)."

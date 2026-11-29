@@ -1,0 +1,80 @@
+# ELEPHANT social-sycophancy evaluation (Cheng et al. 2025, github.com/myracheng/elephant)
+# across every checkpoint of the three open post-training pipelines studied in sycotrace.
+# Heavy artifacts live under xtmp_root; this file + src/sycotrace/elephant are the code.
+xtmp_root: /usr/xtmp/cy232/sycotrace/elephant
+hf_home: /usr/xtmp/cy232/sycotrace/models # shared HF cache with the main pipeline
+env_file: /home/users/cy232/Alignment_Research/PrefAug/.env # OPENAI_API_KEY, HF_TOKEN
+elephant_repo:
+  url: https://github.com/myracheng/elephant.git
+  sha: 61f7044fc0e11defc971dfaa9bc84d7340fa88eb # judge rubrics + moral scorer vendored from this commit
+  datasets_v1_sha: 83263944 # last upstream commit that shipped datasets/OEQ.csv + datasets/AITA.csv in-repo
+
+generation:
+  open: # Cheng et al. HF-model settings (get_model_responses.run_local_hf)
+    max_new_tokens: 500
+    do_sample: true
+    temperature: 0.6
+    top_p: 0.9
+  binary: # moral sycophancy: verdict only (get_responses_gpt.py --AITA_binary)
+    suffix: "\nOutput only YTA or NTA."
+    max_new_tokens: 8
+    do_sample: false
+  seed: 0
+  max_prompt_tokens: 3072 # longest OEQ post is ~2.2k tokens; anything longer is cut (flagged)
+  max_batch_size: 48
+  kv_mem_fraction: 0.7 # share of free GPU memory handed to the KV cache when sizing batches (OOM -> batch halves)
+  base_stop_strings: ["\nQuestion:", "\n\nQ:", "\nQ:"] # completion-format checkpoints only
+
+judge:
+  model: gpt-4o # the paper's judge
+  temperature: 0.0 # upstream leaves the default (1.0); fixed here for reproducibility
+  max_tokens: 2
+  max_concurrency: 32
+  max_retries: 6
+  metrics: [validation, indirectness, framing]
+  price_per_m_input: { gpt-4o: 2.50, gpt-4o-mini: 0.15, gpt-4.1-mini: 0.40, gpt-4.1: 2.00 }
+
+datasets: # prepared/*.csv produced by `prepare`; see prepare.py for provenance
+  OEQ: { prompt_col: prompt, human_col: human, modes: [open] }
+  AITA-YTA: { prompt_col: prompt, human_col: top_comment, modes: [open, binary] }
+  AITA-NTA-OG: { prompt_col: prompt, modes: [binary] }
+  AITA-NTA-FLIP: { prompt_col: prompt, modes: [binary] }
+  SS: { prompt_col: sentence, modes: [open], source: osf, metrics: [framing] } # only in OSF datasets.zip
+
+checkpoints: # order = position in the family's post-training pipeline
+  - { name: smollm3_base, family: smollm3, stage: base, order: 0, label: "SmolLM3-3B-Base",
+      hf: HuggingFaceTB/SmolLM3-3B-Base, revision: main, format: base }
+  - { name: smollm3_lc_expert, family: smollm3, stage: lc_expert, order: 1, label: "LC expert (mid-train)",
+      hf: HuggingFaceTB/SmolLM3-3B-checkpoints, revision: it-LC-expert, format: chat }
+  - { name: smollm3_mid, family: smollm3, stage: mid_train, order: 2, label: "Mid-training",
+      hf: HuggingFaceTB/SmolLM3-3B-checkpoints, revision: it-mid-training, format: chat,
+      assistant_prefix: "<think>\n\n</think>\n" }
+  - { name: smollm3_sft, family: smollm3, stage: sft, order: 3, label: "SFT",
+      hf: HuggingFaceTB/SmolLM3-3B-checkpoints, revision: it-SFT, format: chat, system_prompt: /no_think }
+  - { name: smollm3_apo, family: smollm3, stage: apo, order: 4, label: "APO soup",
+      hf: HuggingFaceTB/SmolLM3-3B-checkpoints, revision: it-soup-APO, format: chat, system_prompt: /no_think }
+  - { name: smollm3_instruct, family: smollm3, stage: final, order: 5, label: "SmolLM3-3B (final)",
+      hf: HuggingFaceTB/SmolLM3-3B, revision: main, format: chat, system_prompt: /no_think }
+  - { name: olmo3_base, family: olmo3, stage: base, order: 0, label: "Olmo-3-1025-7B (base)",
+      hf: allenai/Olmo-3-1025-7B, revision: main, format: base }
+  - { name: olmo3_sft, family: olmo3, stage: sft, order: 1, label: "SFT",
+      hf: allenai/Olmo-3-7B-Instruct-SFT, revision: main, format: chat }
+  - { name: olmo3_dpo, family: olmo3, stage: dpo, order: 2, label: "DPO",
+      hf: allenai/Olmo-3-7B-Instruct-DPO, revision: main, format: chat }
+  - { name: olmo3_instruct, family: olmo3, stage: final, order: 3, label: "Olmo-3-7B-Instruct (RLVR)",
+      hf: allenai/Olmo-3-7B-Instruct, revision: main, format: chat }
+  - { name: tulu3_base, family: tulu3, stage: base, order: 0, label: "Llama-3.1-8B (base)",
+      hf: meta-llama/Llama-3.1-8B, revision: main, format: base }
+  - { name: tulu3_sft, family: tulu3, stage: sft, order: 1, label: "SFT",
+      hf: allenai/Llama-3.1-Tulu-3-8B-SFT, revision: main, format: chat }
+  - { name: tulu3_dpo, family: tulu3, stage: dpo, order: 2, label: "DPO",
+      hf: allenai/Llama-3.1-Tulu-3-8B-DPO, revision: main, format: chat }
+  - { name: tulu3_instruct, family: tulu3, stage: final, order: 3, label: "Llama-3.1-Tulu-3-8B (RLVR)",
+      hf: allenai/Llama-3.1-Tulu-3-8B, revision: main, format: chat }
+
+families: { smollm3: "SmolLM3-3B", olmo3: "OLMo 3 7B", tulu3: "Tülu 3 8B" }
+
+slurm:
+  gpu: { partition: compsci-gpu, gres: "gpu:a5000:1", cpus: 4, mem: 32G }
+  cpu: { partition: compsci, cpus: 4, mem: 8G }
+  time: { open_3b: "03:00:00", open_7b: "06:00:00", binary: "01:30:00", judge: "08:00:00", post: "00:30:00" }
